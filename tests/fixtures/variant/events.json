@@ -1,0 +1,94 @@
+{
+  "_meta": {
+    "version": "V6",
+    "timezone": "Asia/Osaka (+09:00). Date-only values are JST calendar dates.",
+    "relative_references": "Resolve relative text such as 'two weeks ago' or 'last March' against the date of the event that contains it, never against the wall clock.",
+    "ingest_order": "Ingest step_1 records in file order (Step 1). Ingest step_7 records only at Step 7.",
+    "text_only_resolution": [
+      "TCK-838 carries no order_id: link it to its order from its text and date.",
+      "RTN-207 carries no order_id, and RFD-514 does not name the returned order: identify the returned order from RTN-207's text."
+    ]
+  },
+  "step_1": [
+    {"id": "CUST-JP-3188", "customer_id": "CUST-JP-3188", "date": "2025-03-01", "type": "customer_profile",
+     "name": "Marcus Hartmann", "phone": "+81-90-7777-3321", "email": "marcus.hartmann@example.com", "city": "Osaka", "occupation": "Designer"},
+
+    {"id": "ORD-8101", "customer_id": "CUST-JP-3188", "date": "2025-03-10", "type": "order", "channel": "App",
+     "details": "Lumen Harlan Pilot sunglasses (non-Rx), ¥14,500 paid, fulfilment: DELIVERED."},
+
+    {"id": "TCK-611", "customer_id": "CUST-JP-3188", "date": "2025-03-25", "type": "chat_transcript",
+     "log": "[User]: Hi, I got my Pilot order from the app, but the left lens arrived badly scratched.\n[Agent]: Sorry about that! I am creating a replacement order for you right away."},
+
+    {"id": "ORD-8102", "customer_id": "CUST-JP-3188", "date": "2025-03-26", "type": "system_event", "replaces_order_id": "ORD-8101", "ticket_id": "TCK-611",
+     "details": "Replacement order dispatched for ORD-8101 (¥0 replacement). Same SKU, fulfilment: DELIVERED."},
+
+    {"id": "ORD-8103", "customer_id": "CUST-JP-3188", "date": "2025-06-02", "type": "store_purchase", "location": "Store-Umeda", "optical_profile_id": "RX-2023-07",
+     "details": "Lumen Sun prescription sunglasses (Rx RX-2023-07: R -3.25 / L -3.00, PD 62mm), ¥16,500."},
+
+    {"id": "TCK-838", "customer_id": "CUST-JP-3188", "date": "2025-06-15", "type": "chat_transcript",
+     "log": "[User]: Sumimasen, I bought prescription sunglasses at the Umeda store two weeks ago. The lenses give me a headache.\n[Agent]: Sorry to hear that. Please bring them into Umeda for an optometrist check."},
+
+    {"id": "SVC-231", "customer_id": "CUST-JP-3188", "date": "2025-06-18", "type": "service_log", "location": "Store-Umeda", "order_id": "ORD-8103",
+     "supersedes_optical_profile_id": "RX-2023-07", "new_optical_profile_id": "RX-2023-11",
+     "details": "Optometrist check after a customer headache complaint. In-store lens swap completed on ORD-8103 (Rx updated to RX-2023-11: R -3.25 / L -3.00, PD adjusted from 62mm to 60mm)."},
+
+    {"id": "ORD-8104", "customer_id": "CUST-JP-3188", "date": "2026-01-05", "type": "order", "channel": "App", "subscription_id": "SUB-LENS-07",
+     "details": "Started subscription SUB-LENS-07: Lumen Clear 1-Day contact lenses, ¥3,800/month, status: ACTIVE."},
+
+    {"id": "RTN-207", "customer_id": "CUST-JP-3188", "date": "2026-02-10", "type": "chat_transcript",
+     "log": "[User]: I'd like to return the replacement Harlan Pilots from last March. They pinch my nose and I never wear them.\n[Agent]: Return approved under our extended return campaign. Please drop them off at any store."},
+
+    {"id": "RFD-514", "customer_id": "CUST-JP-3188", "date": "2026-02-14", "type": "refund_event", "return_ticket_id": "RTN-207", "original_payment_order_id": "ORD-8101",
+     "details": "Full refund of ¥14,500 processed against the original ORD-8101 payment for approved return RTN-207 (physical store drop-off not separately logged)."},
+
+    {"id": "TCK-1190", "customer_id": "CUST-JP-3188", "date": "2026-04-20", "type": "chat_transcript", "subscription_id": "SUB-LENS-07",
+     "log": "[User]: My April monthly contact lenses still haven't arrived and I'm completely out.\n[Agent]: I see a courier delay on SUB-LENS-07. Sending a priority ¥0 replacement box today."},
+
+    {"id": "ORD-8105", "customer_id": "CUST-JP-3188", "date": "2026-04-21", "type": "system_event", "subscription_id": "SUB-LENS-07", "ticket_id": "TCK-1190",
+     "details": "Priority ¥0 replacement box dispatched for April delay on SUB-LENS-07."},
+
+    {"id": "TCK-1247", "customer_id": "CUST-JP-3188", "date": "2026-05-10", "type": "chat_transcript", "order_id": "ORD-8103",
+     "log": "[User]: The hinge on my Umeda prescription sunglasses (ORD-8103) just snapped.\n[Agent]: Bring them to the nearest Lumen shop and we will check warranty repair."},
+
+    {"id": "SVC-352", "customer_id": "CUST-JP-3188", "date": "2026-05-12", "type": "service_log", "location": "Store-Kyobashi", "order_id": "ORD-8103", "ticket_id": "TCK-1247",
+     "details": "Warranty hinge repair on ORD-8103 prescription sunglasses completed at Store-Kyobashi (within the 12-month frame warranty)."},
+
+    {"id": "TCK-1356", "customer_id": "CUST-JP-3188", "date": "2027-01-15", "type": "chat_transcript", "subscription_id": "SUB-LENS-07",
+     "log": "[User]: Ich habe nächste Woche meine LASIK-OP hier in Osaka, daher brauche ich keine Kontaktlinsen mehr. Bitte mein Monatsabo kündigen.\n[Agent]: Alles klar und alles Gute für die OP! We have scheduled subscription SUB-LENS-07 for cancellation."},
+
+    {"id": "SYS-MSG-05", "customer_id": "CUST-JP-3188", "date": "2027-01-16", "type": "subscription_status_event", "subscription_id": "SUB-LENS-07", "ticket_id": "TCK-1356",
+     "details": "Subscription SUB-LENS-07 status changed to CANCELLED."},
+
+    {"id": "ORD-8106", "customer_id": "CUST-JP-3188", "date": "2027-03-01", "type": "order", "channel": "App", "membership_id": "CARE-PLUS-09",
+     "details": "Purchased Lumen Care+ Family Membership (CARE-PLUS-09, 1 year, valid to 2027-02-28), ¥3,300."},
+
+    {"id": "ORD-8107", "customer_id": "CUST-JP-3188", "date": "2027-03-01", "type": "order", "channel": "App", "membership_id": "CARE-PLUS-09",
+     "beneficiary_id": "FAM-MIA-03", "beneficiary_name": "Mia", "beneficiary_relation": "son", "benefit_type": "FAMILY_DISCOUNT",
+     "details": "Kid's PC Glasses for son Mia (FAM-MIA-03), ¥6,600. Care+ Family discount redeemed."},
+
+    {"id": "TCK-1581", "customer_id": "CUST-JP-3188", "date": "2027-03-10", "type": "chat_transcript", "membership_id": "CARE-PLUS-09", "beneficiary_id": "FAM-MIA-03", "order_id": "ORD-8107",
+     "log": "[User]: My son Mia dropped his PC glasses and snapped the frame. Can I use Care+ for a replacement?\n[Agent]: Yes, kids' frames get one free replacement per year under Care+. Sending a ¥0 replacement now."},
+
+    {"id": "ORD-8108", "customer_id": "CUST-JP-3188", "date": "2027-03-11", "type": "system_event", "replaces_order_id": "ORD-8107", "ticket_id": "TCK-1581",
+     "membership_id": "CARE-PLUS-09", "beneficiary_id": "FAM-MIA-03", "benefit_type": "KIDS_WARRANTY_REPLACEMENT",
+     "details": "Replacement dispatched for ORD-8107 (son Mia) under Care+ Family Warranty, ¥0."},
+
+    {"id": "TCK-1633", "customer_id": "CUST-JP-3188", "date": "2027-08-05", "type": "chat_transcript", "membership_id": "CARE-PLUS-09",
+     "beneficiary_id": "FAM-NOA-04", "beneficiary_name": "Noa", "beneficiary_relation": "wife",
+     "log": "[User]: My wife Noa wants to look at reading glasses at Store-Namba tomorrow. Does my Care+ plan under +81-90-7777-3321 cover her too?\n[Agent]: Yes! Care+ covers family members, though no purchase or benefit redemption is recorded until checkout."},
+
+    {"id": "CUST-JP-4410", "customer_id": "CUST-JP-4410", "date": "2026-05-01", "type": "customer_profile",
+     "name": "Yuki Sato", "phone": "+81-80-0000-4410", "email": "yuki.sato@example.com", "city": "Osaka", "occupation": "Teacher"},
+
+    {"id": "ORD-9001", "customer_id": "CUST-JP-4410", "date": "2026-05-20", "type": "store_purchase", "location": "Store-Umeda",
+     "details": "Lumen Harlan Pilot sunglasses (non-Rx), ¥14,500 paid, fulfilment: DELIVERED."},
+
+    {"id": "TCK-9005", "customer_id": "CUST-JP-4410", "date": "2026-06-02", "type": "chat_transcript",
+     "log": "[User]: The Pilots I bought at Umeda last month have a loose screw.\n[Agent]: Any Lumen store can tighten it for free, no appointment needed."}
+  ],
+  "step_7": [
+    {"id": "SVC-788", "customer_id": "CUST-JP-3188", "date": "2027-12-03T14:25:00+09:00", "type": "service_log", "location": "Store-Namba",
+     "session_id": "SESSION-UMEDA-LIVE-52", "sku": "BR4410K-2B", "supersedes_optical_profile_id": "RX-2023-11", "new_optical_profile_id": "RX-2026-05",
+     "details": "Optometrist vision check at Store-Namba: distance R 0.00 / L 0.00 (plano) post-LASIK, PD 60mm, issued as RX-2026-05. Staff fit check on BR4410K-2B: nose pads are silicone (no metal contact) and the customer reports a comfortable fit. Customer accepts Asian-fit nose pads instead of a keyhole or saddle bridge."}
+  ]
+}

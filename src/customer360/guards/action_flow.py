@@ -60,7 +60,7 @@ class ActionFlow:
         active_session_id: str | None,
         trace_id: TraceId,
     ) -> Result[ActionOutcome, LlmError]:
-        parsed_outcome = await self._parser.parse(customer_id, question, trace_id)
+        parsed_outcome = await self._parser.parse(customer_id, question, session_turns, trace_id)
         match parsed_outcome:
             case Err(error=parse_error):
                 return Err(error=parse_error)
