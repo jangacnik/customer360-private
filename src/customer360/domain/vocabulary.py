@@ -123,6 +123,15 @@ class SpanKind(StrEnum):
     LLM_PARSE = "llm_parse"
 
 
+class LlmPurpose(StrEnum):
+    PLANNER = "planner"
+    EVENT_READER = "event_reader"
+    DISTILL = "distill"
+    ACTION_PARSER = "action_parser"
+    ANSWER = "answer"
+    GUARD = "guard"
+
+
 class PiiKind(StrEnum):
     PHONE = "PHONE"
     EMAIL = "EMAIL"
