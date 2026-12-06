@@ -10,7 +10,7 @@ from customer360.retrieval.claims import ClaimDraft
 
 def derive_next_step_claims(
     customer_id: str, profile_claims: Sequence[Claim], try_on_drafts: Sequence[ClaimDraft]
-) -> list[ClaimDraft]:
+) -> tuple[ClaimDraft, ...]:
     statuses = [claim.object for claim in profile_claims if claim.predicate == Predicate.RX_STATUS]
     has_active_profile = RxStatus.ACTIVE.value in statuses
     has_invalid_profile = RxStatus.INVALIDATED.value in statuses
@@ -26,4 +26,4 @@ def derive_next_step_claims(
         drafts.append(
             (customer_id, Predicate.RECOMMENDED_NEXT_STEP, NextStep.PHYSICAL_FIT_CHECK.value, ())
         )
-    return drafts
+    return tuple(drafts)

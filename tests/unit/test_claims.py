@@ -68,14 +68,14 @@ def test_a_subscription_without_a_cancellation_event_is_active() -> None:
 
 
 def test_a_cancellation_reason_needs_a_request_and_a_planned_procedure() -> None:
-    """Code decides the reason: a cancellation request on a ticket that names a LASIK date."""
+    """Brief 5.5: code decides the reason from a request on a ticket that names a LASIK date."""
     [reason] = find_claims(CLAIMS, "SUB-CONTACT-01", Predicate.CANCELLATION_REASON)
     assert reason.object == "PLANNED_LASIK"
     assert reason.source_refs == ("TCK-1309",)
 
 
 def test_the_benefit_count_counts_redeemed_orders_and_not_enquiries() -> None:
-    """Q4: two orders were redeemed under the membership; the enquiry of the wife is not one."""
+    """Brief 5.5 and Q4: two orders were redeemed under the membership, not the enquiry."""
     [count] = find_claims(CLAIMS, "CARE-PLUS-01", Predicate.BENEFIT_TRANSACTION_COUNT)
     assert count.object == 2
     assert set(count.source_refs) == {"ORD-5007", "ORD-5008"}

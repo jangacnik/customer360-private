@@ -89,7 +89,7 @@ def count_matching_words(order: NodeView, product_words: Sequence[str]) -> int:
 
 def find_named_anchors(
     snapshot: CustomerSnapshot, intent: QueryIntent, plan: QueryPlan
-) -> list[str]:
+) -> tuple[str, ...]:
     """The nodes that the question names by ID or by product words. A foreign ID is ignored."""
     anchor_type = ANCHOR_TYPES[intent]
     named = [
@@ -98,7 +98,7 @@ def find_named_anchors(
         if business_id in snapshot.nodes and snapshot.nodes[business_id].node_type == anchor_type
     ]
     if named:
-        return sorted(set(named))
+        return tuple(sorted(set(named)))
     if intent == QueryIntent.ORDER_LIFECYCLE and plan.product_words:
         orders = snapshot.nodes_of_type(NodeType.ORDER)
         scores = {
@@ -106,23 +106,25 @@ def find_named_anchors(
         }
         best_score = max(scores.values(), default=0)
         if best_score > 0:
-            return sorted(
-                business_id for business_id, score in scores.items() if score == best_score
+            return tuple(
+                sorted(business_id for business_id, score in scores.items() if score == best_score)
             )
-    return []
+    return ()
 
 
-def find_anchors(snapshot: CustomerSnapshot, intent: QueryIntent, plan: QueryPlan) -> list[str]:
+def find_anchors(
+    snapshot: CustomerSnapshot, intent: QueryIntent, plan: QueryPlan
+) -> tuple[str, ...]:
     """Named anchors, else every node of the anchor type of the intent."""
     named = find_named_anchors(snapshot, intent, plan)
     if named:
         return named
-    return sorted(node.business_id for node in snapshot.nodes_of_type(ANCHOR_TYPES[intent]))
+    return tuple(sorted(node.business_id for node in snapshot.nodes_of_type(ANCHOR_TYPES[intent])))
 
 
 def walk(
     snapshot: CustomerSnapshot, anchors: Sequence[str], allowed: Collection[EdgeRelation]
-) -> list[str]:
+) -> tuple[str, ...]:
     """Breadth first from the anchors, along the allowed edges in both directions."""
     visited: list[str] = []
     seen: set[str] = set()
@@ -143,7 +145,7 @@ def walk(
             }
         )
         queue.extend((neighbour, hops + 1) for neighbour in neighbours)
-    return visited
+    return tuple(visited)
 
 
 def traverse(
@@ -162,11 +164,11 @@ def traverse(
     for intent in sorted(plan.intents, key=lambda item: is_deferred[item]):
         anchors = find_anchors(snapshot, intent, plan)
         if is_deferred[intent]:
-            found_orders = [
+            found_orders = tuple(
                 business_id
                 for business_id in visited
                 if snapshot.nodes[business_id].node_type == NodeType.ORDER
-            ]
+            )
             anchors = found_orders or anchors
         allowed = INTENT_RELATIONS[intent]
         start = [snapshot.customer_id, *anchors] if EdgeRelation.HAS_TRAIT in allowed else anchors

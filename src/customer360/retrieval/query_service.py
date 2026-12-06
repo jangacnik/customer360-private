@@ -56,7 +56,7 @@ def assemble_claims(
 ) -> tuple[Claim, ...]:
     profile_claims = derive_profile_claims(snapshot, traits)
     try_on_drafts = (
-        derive_try_on_claims(session_id, session_turns, traits) if session_id is not None else []
+        derive_try_on_claims(session_id, session_turns, traits) if session_id is not None else ()
     )
     next_step_drafts = derive_next_step_claims(snapshot.customer_id, profile_claims, try_on_drafts)
     advisory_claims = tuple(make_claim(draft) for draft in [*try_on_drafts, *next_step_drafts])
@@ -109,16 +109,22 @@ class QueryService:
             return Err(error=InvalidIdentifier())
         timer_start = time.perf_counter()
         trace_id = new_trace_id()
-        match await self._planner.plan(customer_id, question, trace_id):
+        plan_outcome = await self._planner.plan(customer_id, question, trace_id)
+        match plan_outcome:
             case Err(error=plan_error):
                 return Err(error=plan_error)
             case Ok(value=planned):
                 pass
-        match await self._read_session(customer_id, active_session_id, trace_id):
+            case _:
+                assert_never(plan_outcome)
+        session_outcome = await self._read_session(customer_id, active_session_id, trace_id)
+        match session_outcome:
             case Err(error=session_error):
                 return Err(error=session_error)
             case Ok(value=session_turns):
                 pass
+            case _:
+                assert_never(session_outcome)
         stored = await self._graph.read_graph(customer_id)
         snapshot = build_snapshot(customer_id, stored.nodes, stored.edges)
         subgraph = traverse(snapshot, planned.plan, session_turns)
@@ -133,11 +139,14 @@ class QueryService:
             claims,
             bool(session_turns),
         )
-        match await self._writer.write(customer_id, question, claims, traits, trace_id):
+        answer_outcome = await self._writer.write(customer_id, question, claims, traits, trace_id)
+        match answer_outcome:
             case Err(error=answer_error):
                 return Err(error=answer_error)
             case Ok(value=written):
                 pass
+            case _:
+                assert_never(answer_outcome)
         return Ok(
             value=Query360Result(
                 query_id=trace_id,

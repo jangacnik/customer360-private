@@ -78,22 +78,22 @@ def match_sku_against_traits(entry: CatalogEntry, traits: Sequence[TraitRecord])
 
 def derive_try_on_claims(
     session_id: str, session_turns: Sequence[SessionTurn], traits: Sequence[TraitRecord]
-) -> list[ClaimDraft]:
+) -> tuple[ClaimDraft, ...]:
     """What the customer tries on in the live session, and what fits or is unverified."""
     drafts: list[ClaimDraft] = []
     for turn in session_turns:
         for entry in turn.catalog_records:
-            refs = (turn.turn_ref,)
-            drafts.append((session_id, Predicate.TRYING_ON, entry.sku, refs))
+            source_refs = (turn.turn_ref,)
+            drafts.append((session_id, Predicate.TRYING_ON, entry.sku, source_refs))
             if entry.weight_g is not None:
-                drafts.append((entry.sku, Predicate.WEIGHT_G, entry.weight_g, refs))
-            match = match_sku_against_traits(entry, traits)
+                drafts.append((entry.sku, Predicate.WEIGHT_G, entry.weight_g, source_refs))
+            sku_match = match_sku_against_traits(entry, traits)
             drafts.extend(
-                (entry.sku, Predicate.MATCHES_PREFERENCE, kind.value, refs)
-                for kind in match.matches
+                (entry.sku, Predicate.MATCHES_PREFERENCE, kind.value, source_refs)
+                for kind in sku_match.matches
             )
             drafts.extend(
-                (entry.sku, Predicate.ATTRIBUTE_UNVERIFIED, attribute.value, refs)
-                for attribute in match.unverified
+                (entry.sku, Predicate.ATTRIBUTE_UNVERIFIED, attribute.value, source_refs)
+                for attribute in sku_match.unverified
             )
-    return drafts
+    return tuple(drafts)

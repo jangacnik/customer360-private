@@ -9,7 +9,7 @@ graph.
 import re
 import time
 from collections.abc import Mapping
-from typing import Protocol
+from typing import Protocol, assert_never
 
 from pydantic import TypeAdapter
 
@@ -87,11 +87,14 @@ class SessionTurnService:
     ) -> Result[SessionTurn, SessionTurnError]:
         if not are_plain_identifiers(self._redactor, customer_id, session_id):
             return Err(error=InvalidIdentifier())
-        match validate_data(RAW_TURN_ADAPTER, raw_turn):
+        raw_outcome = validate_data(RAW_TURN_ADAPTER, raw_turn)
+        match raw_outcome:
             case Err(error=problems):
                 return Err(error=InvalidTurn(problems=problems.summary))
             case Ok(value=raw):
                 pass
+            case _:
+                assert_never(raw_outcome)
         if not re.fullmatch(
             rf"{re.escape(session_id)}#[0-9]{{1,{MAX_TURN_NUMBER_DIGITS}}}", raw.turn_ref
         ):
@@ -135,11 +138,14 @@ class SessionTurnService:
         )
         turns: list[SessionTurn] = []
         for entry in entries:
-            match validate_json_text(SESSION_TURN_ADAPTER, entry):
+            turn_outcome = validate_json_text(SESSION_TURN_ADAPTER, entry)
+            match turn_outcome:
                 case Ok(value=turn):
                     turns.append(turn)
                 case Err(error=problems):
                     return Err(error=InvalidTurn(problems=problems.summary))
+                case _:
+                    assert_never(turn_outcome)
         self._write_span(
             SpanKind.SESSION_READ,
             trace_id,

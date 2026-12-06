@@ -31,7 +31,7 @@ def make_claim(draft: ClaimDraft) -> Claim:
     )
 
 
-def order_claims(snapshot: CustomerSnapshot, order: NodeView) -> list[ClaimDraft]:
+def order_claims(snapshot: CustomerSnapshot, order: NodeView) -> tuple[ClaimDraft, ...]:
     drafts: list[ClaimDraft] = []
     order_id = order.business_id
     fulfilment_state = order.text("fulfilment_state")
@@ -53,10 +53,10 @@ def order_claims(snapshot: CustomerSnapshot, order: NodeView) -> list[ClaimDraft
         (order_id, Predicate.BENEFICIARY, family_member.business_id, (order_id,))
         for family_member in snapshot.outgoing(order_id, EdgeRelation.BENEFICIARY)
     )
-    return drafts
+    return tuple(drafts)
 
 
-def return_and_refund_claims(snapshot: CustomerSnapshot, order: NodeView) -> list[ClaimDraft]:
+def return_and_refund_claims(snapshot: CustomerSnapshot, order: NodeView) -> tuple[ClaimDraft, ...]:
     """RETURN_RECEIVED needs a store-receipt event. No such event exists, so it is never derived."""
     drafts: list[ClaimDraft] = []
     order_id = order.business_id
@@ -78,10 +78,10 @@ def return_and_refund_claims(snapshot: CustomerSnapshot, order: NodeView) -> lis
             (order_id, Predicate.REFUNDED_BY, refund.business_id, (refund.business_id,))
             for refund in refund_events
         )
-    return drafts
+    return tuple(drafts)
 
 
-def ticket_claims(snapshot: CustomerSnapshot, ticket: NodeView) -> list[ClaimDraft]:
+def ticket_claims(snapshot: CustomerSnapshot, ticket: NodeView) -> tuple[ClaimDraft, ...]:
     drafts: list[ClaimDraft] = []
     ticket_id = ticket.business_id
     for relation in (EdgeRelation.REPORTED_IN, EdgeRelation.RETURN_INITIATED):
@@ -97,10 +97,10 @@ def ticket_claims(snapshot: CustomerSnapshot, ticket: NodeView) -> list[ClaimDra
     language = ticket.text("language")
     if language is not None:
         drafts.append((ticket_id, Predicate.LANGUAGE, language, (ticket_id,)))
-    return drafts
+    return tuple(drafts)
 
 
-def service_visit_claims(snapshot: CustomerSnapshot, visit: NodeView) -> list[ClaimDraft]:
+def service_visit_claims(snapshot: CustomerSnapshot, visit: NodeView) -> tuple[ClaimDraft, ...]:
     visit_id = visit.business_id
     drafts: list[ClaimDraft] = [
         (visit_id, Predicate.CONCERNS_ORDER, order.business_id, (visit_id, order.business_id))
@@ -110,10 +110,10 @@ def service_visit_claims(snapshot: CustomerSnapshot, visit: NodeView) -> list[Cl
         (visit_id, Predicate.SERVICE_LOCATION, store.business_id, (visit_id,))
         for store in snapshot.outgoing(visit_id, EdgeRelation.SERVICED_AT)
     )
-    return drafts
+    return tuple(drafts)
 
 
-def refund_event_claims(snapshot: CustomerSnapshot, refund: NodeView) -> list[ClaimDraft]:
+def refund_event_claims(snapshot: CustomerSnapshot, refund: NodeView) -> tuple[ClaimDraft, ...]:
     refund_id = refund.business_id
     drafts: list[ClaimDraft] = []
     amount = refund.integer("amount_jpy")
@@ -123,10 +123,12 @@ def refund_event_claims(snapshot: CustomerSnapshot, refund: NodeView) -> list[Cl
         (refund_id, Predicate.REFUND_CHARGED_AGAINST, order.business_id, (refund_id,))
         for order in snapshot.outgoing(refund_id, EdgeRelation.REFUND_CHARGED_AGAINST)
     )
-    return drafts
+    return tuple(drafts)
 
 
-def subscription_claims(snapshot: CustomerSnapshot, subscription: NodeView) -> list[ClaimDraft]:
+def subscription_claims(
+    snapshot: CustomerSnapshot, subscription: NodeView
+) -> tuple[ClaimDraft, ...]:
     subscription_id = subscription.business_id
     drafts: list[ClaimDraft] = [
         (subscription_id, Predicate.STARTED_BY, order.business_id, (subscription_id,))
@@ -152,10 +154,10 @@ def subscription_claims(snapshot: CustomerSnapshot, subscription: NodeView) -> l
         if ticket.flag("cancellation_requested") and ticket.day("lasik_planned_on") is not None:
             reason = CancellationReason.PLANNED_LASIK.value
             drafts.append((subscription_id, Predicate.CANCELLATION_REASON, reason, (ticket_id,)))
-    return drafts
+    return tuple(drafts)
 
 
-def membership_claims(snapshot: CustomerSnapshot, membership: NodeView) -> list[ClaimDraft]:
+def membership_claims(snapshot: CustomerSnapshot, membership: NodeView) -> tuple[ClaimDraft, ...]:
     membership_id = membership.business_id
     drafts: list[ClaimDraft] = [
         (membership_id, Predicate.STARTED_BY, order.business_id, (membership_id, order.business_id))
@@ -170,7 +172,7 @@ def membership_claims(snapshot: CustomerSnapshot, membership: NodeView) -> list[
             tuple(order.business_id for order in redeemed_orders) or (membership_id,),
         )
     )
-    return drafts
+    return tuple(drafts)
 
 
 def derive_lifecycle_claims(snapshot: CustomerSnapshot) -> tuple[Claim, ...]:

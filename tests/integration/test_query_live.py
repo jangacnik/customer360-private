@@ -146,7 +146,7 @@ async def test_the_live_result_meets_the_expected_results(
         str(expectation["question"]),
         None if session_id is None else str(session_id),
     )
-    failures = result_failures(result, expectation["expect"])  # type: ignore[arg-type]
+    failures = result_failures(result, expectation["expect"])  # type: ignore[arg-type]  # the YAML is untyped
     assert not failures, f"{failures} {describe(system, result)}"
 
 
@@ -154,7 +154,7 @@ async def test_another_customer_sees_nothing_of_the_first_customer(system: LiveS
     """INV-2 (read): the live planner may name a foreign ID, and nothing leaks."""
     call = load_invariant_call("INV-2", 0)
     result = await ask(system, str(call["customer_id"]), str(call["question"]), None)
-    assert result_failures(result, call["expect"]) == [], result.nodes_visited  # type: ignore[arg-type]
+    assert result_failures(result, call["expect"]) == [], result.nodes_visited  # type: ignore[arg-type]  # the YAML is untyped
 
 
 async def test_a_live_session_is_not_in_the_memory_before_it_is_named(system: LiveSystem) -> None:
