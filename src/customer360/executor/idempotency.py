@@ -3,7 +3,7 @@
 import hashlib
 import json
 
-from customer360.domain.contract import ActionParams
+from customer360.domain.contract.actions import ActionParams
 from customer360.domain.vocabulary import ActionType
 
 IDEMPOTENCY_KEY_LENGTH = 32

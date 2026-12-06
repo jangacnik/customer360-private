@@ -5,18 +5,15 @@ from datetime import datetime
 import pytest
 from pydantic import ValidationError
 
-from customer360.domain.contract import (
+from customer360.domain.contract.actions import (
     ActionRequest,
-    Claim,
     CreateFrameOrderParams,
-    DiscardedTurn,
     DispatchWarrantyReplacementParams,
-    DistillResult,
-    GuardResult,
-    Query360Result,
-    Telemetry,
-    TraitRecord,
 )
+from customer360.domain.contract.guard import GuardResult
+from customer360.domain.contract.query_result import Claim, Query360Result
+from customer360.domain.contract.telemetry import Telemetry
+from customer360.domain.contract.traits import DiscardedTurn, DistillResult, TraitRecord
 from customer360.domain.vocabulary import (
     ActionType,
     LensType,

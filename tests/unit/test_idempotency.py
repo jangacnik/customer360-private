@@ -6,7 +6,10 @@ import json
 from hypothesis import given
 from hypothesis import strategies as strategy
 
-from customer360.domain.contract import CreateFrameOrderParams, DispatchWarrantyReplacementParams
+from customer360.domain.contract.actions import (
+    CreateFrameOrderParams,
+    DispatchWarrantyReplacementParams,
+)
 from customer360.domain.vocabulary import ActionType, LensType
 from customer360.executor.idempotency import make_idempotency_key
 
