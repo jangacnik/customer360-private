@@ -21,14 +21,17 @@ MINIMUM_LITERAL_LENGTH: Final[int] = 4
 
 
 def walk_values(node: object, key: str = "") -> Iterator[tuple[str, str]]:
-    if isinstance(node, dict):
-        for child_key, child in cast("dict[object, object]", node).items():
-            yield from walk_values(child, str(child_key))
-    elif isinstance(node, list):
-        for child in cast("list[object]", node):
-            yield from walk_values(child, key)
-    elif isinstance(node, str):
-        yield key, node
+    match node:
+        case dict():
+            for child_key, child in cast("dict[object, object]", node).items():
+                yield from walk_values(child, str(child_key))
+        case list():
+            for child in cast("list[object]", node):
+                yield from walk_values(child, key)
+        case str():
+            yield key, node
+        case _:
+            return
 
 
 def is_forbidden_literal(key: str, value: str) -> bool:

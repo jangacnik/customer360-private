@@ -68,6 +68,7 @@ select = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 markers = [
     "llm: calls a real LLM (costs money, not run in pre-commit)",
     "eval: runs the full eval pipeline (slow, costs money)",

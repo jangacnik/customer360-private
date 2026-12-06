@@ -26,3 +26,17 @@ Each entry has four parts: what went wrong, how I caught it, the fix, and the pr
 - **How I caught it:** Before the first commit, I reviewed every tool in the agent configuration with one question: does it run inside the locked environment? This one did not.
 - **Fix:** I removed `.mcp.json` and the skill that depended on it (plan D-16).
 - **Prevention:** `.claude/hooks/guard_bash.py` blocks `uvx`, `pipx run` and `uv tool run`, so every tool runs from `uv.lock`. The repository has no MCP configuration. The `uv-lock-check` pre-commit hook keeps `uv.lock` in step with `pyproject.toml`.
+
+### A4. A rule in CLAUDE.md was broken in the code that enforces the rules
+
+- **What went wrong:** `scripts/check_no_data_literals.py` dispatched on JSON types with an `isinstance` chain (`if dict / elif list / elif str`). CLAUDE.md section 3 forbids that: variants are handled with `match`. The agent edited this function in the scaffold commit to fix a type error, and left the chain in place. The phase gate for P0 was skipped, so no reviewer read the script.
+- **How I caught it:** While I approved the first P2 slice, I asked: "Didn't we say to not use isinstance chains?" A search found the chain in the data-literal scanner.
+- **Fix:** `walk_values` now uses `match` with class patterns and an explicit fall-through case. The scanner still finds nested strings.
+- **Prevention:** CLAUDE.md working rule 8: the `rules-reviewer` runs at every phase gate, P0 included. Its check 2 covers `isinstance` chains in every changed Python file, also in `scripts/` and `.claude/hooks/`.
+
+### A5. Japanese text before a phone number stopped the redaction
+
+- **What went wrong:** The phone pattern used the lookbehind `(?<![\w+])`. In Python, `\w` also matches Japanese characters. So `電話090-1234-5678` stayed raw. A run of separators such as ` - ` also stopped the match.
+- **How it was caught:** The Claude Code `security-guidance` plugin flagged the pattern after the commit. The agent reproduced it: 4 of 6 inputs stayed raw. INV-7 does not catch this. But these inputs are real use cases, and a raw number would go to Cognee and to the LLM provider.
+- **Fix:** Only a digit or `+` before the number stops a match. Up to 3 separator characters are allowed between digits.
+- **Prevention:** The property test puts random Japanese and ASCII text directly before the number, and puts separator runs between the digit groups. It runs in the pre-commit unit-test hook.
