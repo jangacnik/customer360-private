@@ -87,6 +87,7 @@ All calls use one fast, inexpensive model, `gpt-6-luna`. Calls use structured ou
 | Always-live eval | Results prove live behaviour. Each run needs a key and must stay under US$1. |
 | Unknown action target | `RESOURCE_NOT_FOUND` with no detail. Thus a request shows nothing about another customer. |
 | Names and health facts go to OpenAI | The LLM must read the text. Phones, emails and secrets are tokens first. The API terms do not allow training on the data. |
+| Only the six trait keys of the brief | The trait schema lists the six keys of brief 5.6, so the LLM cannot add a custom trait. Category and status come from the vocabulary in code. A fact that fits no key is not stored (brief 5.2 allows other keys). Traits stay stable from run to run. |
 
 ## 10. Out of scope
 
