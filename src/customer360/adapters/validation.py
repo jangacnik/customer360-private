@@ -20,9 +20,9 @@ def summarize_validation_error(error: ValidationError) -> str:
 
 
 def validate_data[ValidatedType](
-    adapter: TypeAdapter[ValidatedType], data: object
+    adapter: TypeAdapter[ValidatedType], unvalidated_value: object
 ) -> Result[ValidatedType, ValidationProblems]:
     try:
-        return Ok(value=adapter.validate_python(data))
+        return Ok(value=adapter.validate_python(unvalidated_value))
     except ValidationError as error:
         return Err(error=ValidationProblems(summary=summarize_validation_error(error)))

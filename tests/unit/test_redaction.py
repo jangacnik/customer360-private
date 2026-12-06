@@ -218,3 +218,20 @@ def test_redaction_is_deterministic_across_instances(
     first = Redactor(hash_key=HASH_KEY, secret_values=()).redact_text(text, customer_id)
     second = Redactor(hash_key=HASH_KEY, secret_values=()).redact_text(text, customer_id)
     assert first == second
+
+
+def test_tokenize_phone_gives_the_same_token_as_a_phone_inside_text() -> None:
+    """Plan D-10: one value, one token per customer, whether it stands alone or sits in text."""
+    redactor = make_redactor()
+    in_text = tokens_in(redactor.redact_text("call 090-1234-5678 now", "CUST-A"))
+    assert in_text == [redactor.tokenize_phone("+81 90 1234 5678", "CUST-A")]
+
+
+def test_tokenize_phone_and_email_accept_any_format() -> None:
+    """Plan D-10: a contact field is tokenized as a whole, also a foreign number."""
+    redactor = make_redactor()
+    foreign = redactor.tokenize_phone("+49 30 1234567", "CUST-A")
+    assert re.fullmatch(r"\[PHONE:[a-p]{12}\]", foreign)
+    assert redactor.tokenize_email(" Odd@Example.ORG ", "CUST-A") == redactor.tokenize_email(
+        "odd@example.org", "CUST-A"
+    )

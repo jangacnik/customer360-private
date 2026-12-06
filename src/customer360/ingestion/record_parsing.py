@@ -11,12 +11,13 @@ from customer360.domain.records import SourceRecord
 from customer360.domain.result import Err, Ok, Result
 from customer360.domain.vocabulary import RecordType
 
-REDACTED_TEXT_FIELDS = frozenset({"phone", "email", "details", "log"})
+STRUCTURAL_FIELDS = frozenset({"id", "customer_id", "type", "date"})
+RECORD_TYPE_VALUES = frozenset(member.value for member in RecordType)
 SOURCE_RECORD_ADAPTER: TypeAdapter[SourceRecord] = TypeAdapter(SourceRecord)
 
 
 class UnknownRecordType(ContractModel):
-    record_type: str
+    """The raw type value is untrusted text, so the error does not carry it."""
 
 
 class InvalidRecord(ContractModel):
@@ -28,18 +29,29 @@ type RecordParseError = UnknownRecordType | InvalidRecord
 
 def redact_field(field_name: str, value: object, customer_id: str, redactor: Redactor) -> object:
     match value:
-        case str() if field_name in REDACTED_TEXT_FIELDS:
+        case str() if field_name == "phone":
+            return redactor.tokenize_phone(value, customer_id)
+        case str() if field_name == "email":
+            return redactor.tokenize_email(value, customer_id)
+        case str() if field_name not in STRUCTURAL_FIELDS:
             return redactor.redact_text(value, customer_id)
         case _:
             return value
 
 
+def has_known_record_type(raw: Mapping[str, object]) -> bool:
+    match raw.get("type"):
+        case str() as record_type:
+            return record_type in RECORD_TYPE_VALUES
+        case _:
+            return False
+
+
 def parse_record(
     raw: Mapping[str, object], redactor: Redactor
 ) -> Result[SourceRecord, RecordParseError]:
-    record_type = raw.get("type")
-    if record_type not in {member.value for member in RecordType}:
-        return Err(error=UnknownRecordType(record_type=str(record_type)))
+    if not has_known_record_type(raw):
+        return Err(error=UnknownRecordType())
     match raw.get("customer_id"):
         case str() as customer_id:
             return parse_redacted_record(raw, customer_id, redactor)

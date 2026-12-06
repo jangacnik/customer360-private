@@ -1,15 +1,19 @@
 """Typed records of events.json (brief 7). Contact data arrives here already tokenized."""
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from customer360.domain.vocabulary import RecordType
 
 DATE_ONLY_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
 JST_MIDNIGHT_SUFFIX = "T00:00:00+09:00"
+JAPAN_STANDARD_TIME = timezone(timedelta(hours=9))
+
+type PhoneToken = Annotated[str, StringConstraints(pattern=r"^\[PHONE:[a-p]{12}\]$")]
+type EmailToken = Annotated[str, StringConstraints(pattern=r"^\[EMAIL:[a-p]{12}\]$")]
 
 
 class SourceRecordBase(BaseModel):
@@ -31,14 +35,20 @@ class SourceRecordBase(BaseModel):
             case _:
                 return value
 
+    @field_validator("observed_at", mode="after")
+    @classmethod
+    def read_naive_datetime_as_jst(cls, value: datetime) -> datetime:
+        """Brief 7: all times are JST, so a time without an offset is a JST time."""
+        return value.replace(tzinfo=JAPAN_STANDARD_TIME) if value.tzinfo is None else value
+
 
 class CustomerProfileRecord(SourceRecordBase):
     record_type: Literal[RecordType.CUSTOMER_PROFILE] = Field(validation_alias="type")
     name: str
     city: str
     occupation: str
-    phone_token: str = Field(validation_alias="phone")
-    email_token: str = Field(validation_alias="email")
+    phone_token: PhoneToken = Field(validation_alias="phone")
+    email_token: EmailToken = Field(validation_alias="email")
 
 
 class OrderRecord(SourceRecordBase):

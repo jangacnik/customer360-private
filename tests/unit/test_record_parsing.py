@@ -5,6 +5,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+import pytest
 import yaml
 
 from customer360.adapters.redaction import Redactor
@@ -20,6 +21,7 @@ from customer360.domain.records import (
     SystemEventRecord,
 )
 from customer360.domain.result import Err, Ok
+from customer360.domain.vocabulary import RecordType
 from customer360.ingestion.record_parsing import InvalidRecord, UnknownRecordType, parse_record
 
 EVENTS = json.loads(Path("data/events.json").read_text(encoding="utf-8"))
@@ -29,14 +31,14 @@ EXPECTED = yaml.safe_load(Path("data/expected_results.yaml").read_text(encoding=
 INV7 = next(check for check in EXPECTED["invariants"] if check["id"] == "INV-7")["expect"]
 REDACTOR = Redactor(hash_key="test-hash-key", secret_values=())
 CLASS_BY_RECORD_TYPE = {
-    "customer_profile": CustomerProfileRecord,
-    "order": OrderRecord,
-    "store_purchase": StorePurchaseRecord,
-    "system_event": SystemEventRecord,
-    "chat_transcript": ChatTranscriptRecord,
-    "service_log": ServiceLogRecord,
-    "refund_event": RefundEventRecord,
-    "subscription_status_event": SubscriptionStatusEventRecord,
+    RecordType.CUSTOMER_PROFILE: CustomerProfileRecord,
+    RecordType.ORDER: OrderRecord,
+    RecordType.STORE_PURCHASE: StorePurchaseRecord,
+    RecordType.SYSTEM_EVENT: SystemEventRecord,
+    RecordType.CHAT_TRANSCRIPT: ChatTranscriptRecord,
+    RecordType.SERVICE_LOG: ServiceLogRecord,
+    RecordType.REFUND_EVENT: RefundEventRecord,
+    RecordType.SUBSCRIPTION_STATUS_EVENT: SubscriptionStatusEventRecord,
 }
 
 
@@ -119,7 +121,22 @@ def test_an_unknown_record_type_is_an_error() -> None:
         "date": "2024-01-01",
         "type": "new",
     }
-    assert parse_record(raw, REDACTOR) == Err(error=UnknownRecordType(record_type="new"))
+    assert parse_record(raw, REDACTOR) == Err(error=UnknownRecordType())
+
+
+@pytest.mark.parametrize("type_value", [["order"], {"name": "order"}, 7, None])
+def test_a_type_value_that_is_not_a_string_is_an_unknown_type_error(type_value: object) -> None:
+    """CLAUDE.md section 3: untrusted JSON gives an Err, never an exception."""
+    raw: dict[str, object] = {"id": "X-1", "customer_id": "C-1", "date": "2024-01-01"}
+    raw["type"] = type_value
+    assert parse_record(raw, REDACTOR) == Err(error=UnknownRecordType())
+
+
+def test_a_datetime_without_an_offset_is_read_as_jst() -> None:
+    """Brief 7: all times are JST (+09:00); a naive time would break later comparisons."""
+    raw = {**RAW_BY_ID["ORD-5001"], "date": "2024-03-10T09:30:00"}
+    record = parse_ok(raw)
+    assert record.observed_at == datetime.fromisoformat("2024-03-10T09:30:00+09:00")
 
 
 def test_a_missing_field_is_an_error_that_names_the_field_and_never_the_value() -> None:
@@ -144,3 +161,37 @@ def test_an_unknown_extra_key_is_dropped_and_never_stored() -> None:
     dumped = parse_ok(raw).model_dump_json()
     assert "note" not in dumped
     assert "090" not in dumped
+
+
+def test_a_profile_phone_and_email_in_any_format_always_become_tokens() -> None:
+    """Plan D-10: a profile contact value is tokenized as a whole, also a foreign format."""
+    raw = {
+        **RAW_BY_ID["CUST-JP-1042"],
+        "phone": "+49 30 1234567",
+        "email": " Odd.Name+Tag@EXAMPLE.org ",
+    }
+    profile = parse_ok(raw)
+    assert type(profile) is CustomerProfileRecord
+    assert re.fullmatch(r"\[PHONE:[a-p]{12}\]", profile.phone_token)
+    assert re.fullmatch(r"\[EMAIL:[a-p]{12}\]", profile.email_token)
+
+
+def test_a_contact_value_in_any_text_field_is_tokenized() -> None:
+    """CLAUDE.md section 6: never store a raw phone number or email, in any field."""
+    raw = {
+        **RAW_BY_ID["ORD-5007"],
+        "channel": "App 090-1234-5678",
+        "beneficiary_name": "Leo leo@example.com",
+    }
+    dumped = parse_ok(raw).model_dump_json()
+    assert "1234" not in dumped
+    assert "leo@example.com" not in dumped
+    assert "[PHONE:" in dumped
+    assert "[EMAIL:" in dumped
+
+
+def test_the_structural_fields_are_never_changed_by_redaction() -> None:
+    """The ID, the customer, the type and the date keep their value, so links stay intact."""
+    raw = {**RAW_BY_ID["ORD-5001"], "id": "09012345678"}
+    record = parse_ok(raw)
+    assert record.id == "09012345678"
