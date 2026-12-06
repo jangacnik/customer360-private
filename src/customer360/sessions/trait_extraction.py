@@ -1,0 +1,160 @@
+"""Own trait extraction (brief 6.3): the LLM reads the turns, code decides the provenance.
+
+The LLM names the trait, the turn and the value. Code sets the speaker and the source type from
+the turn, and the status and category from the vocabulary of brief 5.6. An agent turn always gives
+a suggestion. A trait that names a turn that does not exist is dropped.
+"""
+
+import hashlib
+from collections.abc import Mapping, Sequence
+from typing import assert_never
+
+from pydantic import JsonValue
+
+from customer360.adapters.clock import Clock
+from customer360.adapters.llm import LlmError, LlmRequest, StructuredLlmClient
+from customer360.domain.contract.traits import DiscardedTurn, DistillResult, TraitRecord
+from customer360.domain.result import Err, Ok, Result
+from customer360.domain.session import SessionTurn
+from customer360.domain.span import TraceId
+from customer360.domain.trait_extraction import ExtractedTrait, ExtractedTraits, ExtractedValueField
+from customer360.domain.vocabulary import (
+    DiscardReason,
+    LlmPurpose,
+    SourceType,
+    Speaker,
+    TraitCategory,
+    TraitKey,
+    TraitStatus,
+    trait_category_and_status,
+)
+
+TRAIT_ID_LENGTH = 16
+KNOWN_TRAIT_KEYS = ", ".join(key.value for key in TraitKey)
+TRAIT_KEY_BY_TEXT = {key.value: key for key in TraitKey}
+EXTRACTION_INSTRUCTIONS = (
+    "Read the session turns. Each line has a turn reference, the speaker and the text. "
+    "Write one trait for each durable fact about the customer's eyes, health, frames or daily "
+    "life, and for each idea that the agent suggests. Small talk gives no trait. "
+    f"Use one of these trait keys where one fits: {KNOWN_TRAIT_KEYS}. "
+    "Otherwise use a new key in lower case with underscores. "
+    "Give the turn reference of the turn where the fact is said. "
+    "Give a list of items, for example two bridge types, in the items of a value field."
+)
+
+
+def make_trait_id(customer_id: str, trait_key: str, source_ref: str) -> str:
+    """The same customer, key and turn always give the same ID."""
+    digest = hashlib.sha256(f"{customer_id}|{trait_key}|{source_ref}".encode()).hexdigest()
+    return f"TRAIT-{digest[:TRAIT_ID_LENGTH]}"
+
+
+def render_turns(turns: Sequence[SessionTurn]) -> str:
+    return "\n".join(f"{turn.turn_ref} [{turn.speaker.value}] {turn.text}" for turn in turns)
+
+
+def choose_source_type(speaker: Speaker) -> SourceType:
+    match speaker:
+        case Speaker.CUSTOMER:
+            return SourceType.USER_REPORTED
+        case Speaker.AGENT | Speaker.STAFF:
+            return SourceType.AGENT_SUGGESTED
+        case Speaker.SYSTEM:
+            return SourceType.SYSTEM_VERIFIED
+        case _:
+            assert_never(speaker)
+
+
+def choose_category_and_status(
+    extracted: ExtractedTrait, source_type: SourceType
+) -> tuple[TraitCategory, TraitStatus]:
+    """The vocabulary decides for a known key. An agent suggestion is always a suggestion."""
+    known_key = TRAIT_KEY_BY_TEXT.get(extracted.trait_key)
+    if known_key is None:
+        category, status = extracted.category, extracted.status
+    else:
+        category, status = trait_category_and_status(known_key)
+    match source_type:
+        case SourceType.AGENT_SUGGESTED:
+            return category, TraitStatus.SUGGESTION
+        case SourceType.USER_REPORTED | SourceType.SYSTEM_VERIFIED:
+            has_no_suggestion = status != TraitStatus.SUGGESTION
+            return category, status if has_no_suggestion else TraitStatus.PREFERENCE
+        case _:
+            assert_never(source_type)
+
+
+def build_value(fields: Sequence[ExtractedValueField]) -> Mapping[str, JsonValue]:
+    value: dict[str, JsonValue] = {}
+    for field in fields:
+        if field.items:
+            value[field.name] = list(field.items)
+        elif field.text is not None:
+            value[field.name] = field.text
+    return value
+
+
+class TraitExtractor:
+    def __init__(self, *, client: StructuredLlmClient, clock: Clock) -> None:
+        self._client = client
+        self._clock = clock
+
+    async def extract(
+        self,
+        customer_id: str,
+        session_turns: Sequence[SessionTurn],
+        trace_id: TraceId,
+    ) -> Result[DistillResult, LlmError]:
+        request = LlmRequest(
+            purpose=LlmPurpose.DISTILL,
+            instructions=EXTRACTION_INSTRUCTIONS,
+            untrusted_data=render_turns(session_turns),
+            customer_id=customer_id,
+            trace_id=trace_id,
+        )
+        match await self._client.parse(request, ExtractedTraits):
+            case Err(error=error):
+                return Err(error=error)
+            case Ok(value=reply):
+                return Ok(value=self._build_result(customer_id, session_turns, reply.value.traits))
+
+    def _build_result(
+        self,
+        customer_id: str,
+        session_turns: Sequence[SessionTurn],
+        extracted_traits: Sequence[ExtractedTrait],
+    ) -> DistillResult:
+        turn_by_ref = {turn.turn_ref: turn for turn in session_turns}
+        recorded_at = self._clock.now()
+        traits: dict[str, TraitRecord] = {}
+        for extracted in extracted_traits:
+            turn = turn_by_ref.get(extracted.turn_ref)
+            if turn is None:
+                continue
+            source_type = choose_source_type(turn.speaker)
+            category, status = choose_category_and_status(extracted, source_type)
+            trait_id = make_trait_id(customer_id, extracted.trait_key, turn.turn_ref)
+            traits.setdefault(
+                trait_id,
+                TraitRecord(
+                    trait_id=trait_id,
+                    customer_id=customer_id,
+                    trait_key=extracted.trait_key,
+                    category=category,
+                    status=status,
+                    value=build_value(extracted.value),
+                    source_type=source_type,
+                    speaker=turn.speaker,
+                    source_ref=turn.turn_ref,
+                    observed_at=turn.observed_at,
+                    recorded_at=recorded_at,
+                ),
+            )
+        source_refs = {trait.source_ref for trait in traits.values()}
+        discarded = tuple(
+            DiscardedTurn(turn_ref=turn.turn_ref, reason=DiscardReason.NO_DURABLE_TRAIT)
+            for turn in session_turns
+            if turn.turn_ref not in source_refs
+        )
+        ordered_traits = tuple(sorted(traits.values(), key=lambda t: (t.source_ref, t.trait_key)))
+        return DistillResult(traits=ordered_traits, discarded_turns=discarded)

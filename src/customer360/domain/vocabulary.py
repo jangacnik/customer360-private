@@ -128,6 +128,10 @@ class FulfilmentState(StrEnum):
     DISPATCHED = "DISPATCHED"
 
 
+class DiscardReason(StrEnum):
+    NO_DURABLE_TRAIT = "no_durable_trait"
+
+
 class SubscriptionStatus(StrEnum):
     ACTIVE = "ACTIVE"
     CANCELLED = "CANCELLED"

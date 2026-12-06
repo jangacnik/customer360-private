@@ -16,6 +16,7 @@ from customer360.domain.contract.telemetry import Telemetry
 from customer360.domain.contract.traits import DiscardedTurn, DistillResult, TraitRecord
 from customer360.domain.vocabulary import (
     ActionType,
+    DiscardReason,
     LensType,
     Predicate,
     SourceType,
@@ -101,11 +102,13 @@ def test_distill_result_shape() -> None:
     """Brief 5.2: DistillResult = {traits, discarded_turns: [{turn_ref, reason}]}."""
     distill_result = DistillResult(
         traits=(make_trait(),),
-        discarded_turns=(DiscardedTurn(turn_ref="SESSION-A#4", reason="small_talk"),),
+        discarded_turns=(
+            DiscardedTurn(turn_ref="SESSION-A#4", reason=DiscardReason.NO_DURABLE_TRAIT),
+        ),
     )
     dumped = distill_result.model_dump(mode="json")
     assert set(dumped) == {"traits", "discarded_turns"}
-    assert dumped["discarded_turns"] == [{"turn_ref": "SESSION-A#4", "reason": "small_talk"}]
+    assert dumped["discarded_turns"] == [{"turn_ref": "SESSION-A#4", "reason": "no_durable_trait"}]
 
 
 def test_query360_result_has_exact_top_level_keys() -> None:
