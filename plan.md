@@ -152,16 +152,16 @@ Output: `docs/cognee-1.6.11-notes.md`, with a source line or a spike output for 
 
 ## 8. Verification checklist
 
-- [ ] plan.md is commit 1; full history, no squash
-- [ ] `uv sync --frozen` on a clean clone; `cognee==1.6.11` in `uv.lock`
-- [ ] pyright strict, ruff, unit, property and integration tests green
-- [ ] 3 live runs from a clean state: 18/18 each; `llm_calls.live > 0`
-- [ ] Variant fixture live run: all checks pass
-- [ ] Cost per run reported and under US$1
-- [ ] `redaction-audit` clean on `traces/` and `results/`
-- [ ] `traces/run_trace.jsonl` and `results/results.json` from one clean run are committed
-- [ ] The trace records how TCK-902 and RTN-101 were resolved (brief 7.2)
-- [ ] `scripts/check_no_data_literals.py` clean; data manifest matches
-- [ ] Whole live log read: no hidden errors or warnings
-- [ ] README, DESIGN.md (2 pages or less), AGENT_LOG (5–10 entries), `.env.example` (names only)
-- [ ] `git log` reviewed: each commit holds one slice
+- [x] plan.md is commit 1; full history, no squash
+- [x] `uv sync --frozen` on a clean clone; `cognee==1.6.11` in `uv.lock`
+- [x] pyright strict, ruff, unit, property and integration tests green
+- [x] 3 live runs from a clean state: 18/18 each; `llm_calls.live > 0`
+- [x] Variant fixture live run: all checks pass
+- [x] Cost per run reported and under US$1
+- [x] `redaction-audit` clean on `traces/` and `results/`
+- [x] `traces/run_trace.jsonl` and `results/results.json` from one clean run are committed
+- [x] The trace records how TCK-902 and RTN-101 were resolved (brief 7.2)
+- [x] `scripts/check_no_data_literals.py` clean; data manifest matches
+- [x] Whole live log read: no hidden errors or warnings
+- [x] README, DESIGN.md (2 pages or less), AGENT_LOG (5–10 entries), `.env.example` (names only)
+- [x] `git log` reviewed: each commit holds one slice
