@@ -29,7 +29,8 @@ class NamedPastMonth(ContractModel):
     month: Annotated[int, Field(ge=1, le=12)]
 
 
-type TimeReference = Annotated[RelativeOffset | NamedPastMonth, Field(discriminator="kind")]
+# A plain union gives anyOf in the schema. The API refuses the oneOf of a discriminated union.
+type TimeReference = RelativeOffset | NamedPastMonth
 
 
 class DateRange(ContractModel):

@@ -99,3 +99,21 @@ def test_the_result_does_not_depend_on_the_order_of_the_nodes() -> None:
     first = traverse(SNAPSHOT, PLANS["Q4"])
     second = traverse(reversed_snapshot, PLANS["Q4"])
     assert set(first.node_ids) == set(second.node_ids)
+
+
+def test_an_unanchored_order_intent_follows_the_orders_of_the_other_intents() -> None:
+    """Q2 asks for service and for the purchase: it is not a question about every order."""
+    plan = QueryPlan(
+        intents=(QueryIntent.SERVICE_HISTORY, QueryIntent.ORDER_LIFECYCLE),
+        mentioned_ids=(),
+        product_words=(),
+    )
+    visited = traverse(SNAPSHOT, plan).node_ids
+    assert node_failures(visited, node_patterns("Q2")) == []
+    assert not {"ORD-5001", "ORD-5004", "ORD-5007"} & set(visited)
+
+
+def test_an_order_intent_alone_without_an_anchor_covers_all_orders() -> None:
+    """With no other intent and no anchor, a lifecycle question is about every order."""
+    plan = QueryPlan(intents=(QueryIntent.ORDER_LIFECYCLE,), mentioned_ids=(), product_words=())
+    assert {"ORD-5001", "ORD-5004", "ORD-5007"} <= set(traverse(SNAPSHOT, plan).node_ids)

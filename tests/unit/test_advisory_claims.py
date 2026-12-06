@@ -180,3 +180,20 @@ def test_no_step_is_recommended_when_a_profile_is_active_and_nothing_is_unverifi
     snapshot = snapshot_with(ALL_RECORDS)
     profile_claims = derive_profile_claims(snapshot, read_traits(snapshot))
     assert derive_next_step_claims(CUSTOMER_ID, profile_claims, []) == []
+
+
+def test_a_preference_value_given_as_a_list_is_read_like_a_text() -> None:
+    """The live model may put the material or the weight in a list: the match must still work."""
+    frame = next(trait for trait in TRAITS if trait.trait_key == "frame_preference")
+    as_lists = frame.model_copy(
+        update={
+            "value": {
+                "material": ["Ultem resin"],
+                "weight": ["featherweight"],
+                "bridge": ["keyhole"],
+            }
+        }
+    )
+    match = match_sku_against_traits(CATALOG["AU2090T-1A"], (as_lists,))
+    assert {kind.value for kind in match.matches} == {"lightweight", "resin"}
+    assert "ultem_material" in {attribute.value for attribute in match.unverified}

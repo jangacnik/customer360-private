@@ -46,7 +46,12 @@ def find_reported_trait(traits: Sequence[TraitRecord], trait_key: TraitKey) -> T
 
 
 def read_text(value: JsonValue | None) -> str:
-    return value.lower() if isinstance(value, str) else ""
+    """A value field is a text, or a list of items. Both read as one lower case text."""
+    if isinstance(value, str):
+        return value.lower()
+    if isinstance(value, list):
+        return " ".join(item.lower() for item in value if isinstance(item, str))
+    return ""
 
 
 def match_sku_against_traits(entry: CatalogEntry, traits: Sequence[TraitRecord]) -> SkuMatch:

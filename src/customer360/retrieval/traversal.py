@@ -87,28 +87,37 @@ def count_matching_words(order: NodeView, product_words: Sequence[str]) -> int:
     )
 
 
-def find_anchors(snapshot: CustomerSnapshot, intent: QueryIntent, plan: QueryPlan) -> list[str]:
-    """The nodes that the question is about. An ID that is not in this graph is ignored."""
+def find_named_anchors(
+    snapshot: CustomerSnapshot, intent: QueryIntent, plan: QueryPlan
+) -> list[str]:
+    """The nodes that the question names by ID or by product words. A foreign ID is ignored."""
+    anchor_type = ANCHOR_TYPES[intent]
     named = [
         business_id
         for business_id in plan.mentioned_ids
-        if business_id in snapshot.nodes
-        and snapshot.nodes[business_id].node_type == ANCHOR_TYPES[intent]
+        if business_id in snapshot.nodes and snapshot.nodes[business_id].node_type == anchor_type
     ]
     if named:
         return sorted(set(named))
-    candidates = snapshot.nodes_of_type(ANCHOR_TYPES[intent])
     if intent == QueryIntent.ORDER_LIFECYCLE and plan.product_words:
+        orders = snapshot.nodes_of_type(NodeType.ORDER)
         scores = {
-            order.business_id: count_matching_words(order, plan.product_words)
-            for order in candidates
+            order.business_id: count_matching_words(order, plan.product_words) for order in orders
         }
         best_score = max(scores.values(), default=0)
         if best_score > 0:
             return sorted(
                 business_id for business_id, score in scores.items() if score == best_score
             )
-    return sorted(node.business_id for node in candidates)
+    return []
+
+
+def find_anchors(snapshot: CustomerSnapshot, intent: QueryIntent, plan: QueryPlan) -> list[str]:
+    """Named anchors, else every node of the anchor type of the intent."""
+    named = find_named_anchors(snapshot, intent, plan)
+    if named:
+        return named
+    return sorted(node.business_id for node in snapshot.nodes_of_type(ANCHOR_TYPES[intent]))
 
 
 def walk(
@@ -143,8 +152,22 @@ def traverse(
     visited: dict[str, None] = {}
     if snapshot.customer_id in snapshot.nodes:
         visited[snapshot.customer_id] = None
-    for intent in plan.intents:
+    is_deferred = {
+        intent: intent == QueryIntent.ORDER_LIFECYCLE
+        and len(plan.intents) > 1
+        and not find_named_anchors(snapshot, intent, plan)
+        for intent in plan.intents
+    }
+    # An order intent that names no order waits: it follows the orders that the other intents found.
+    for intent in sorted(plan.intents, key=lambda item: is_deferred[item]):
         anchors = find_anchors(snapshot, intent, plan)
+        if is_deferred[intent]:
+            found_orders = [
+                business_id
+                for business_id in visited
+                if snapshot.nodes[business_id].node_type == NodeType.ORDER
+            ]
+            anchors = found_orders or anchors
         allowed = INTENT_RELATIONS[intent]
         start = [snapshot.customer_id, *anchors] if EdgeRelation.HAS_TRAIT in allowed else anchors
         for business_id in walk(

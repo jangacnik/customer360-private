@@ -4,15 +4,17 @@ import json
 from pathlib import Path
 
 from openai import pydantic_function_tool
-from support_llm import make_client
 
 from customer360.adapters.llm import DATA_END, DATA_START, ParsedReply, TransportFailure
 from customer360.adapters.redaction import Redactor
+from customer360.domain.answer import AnswerText
+from customer360.domain.query_plan import QueryPlan
 from customer360.domain.read_facts import ReadFacts
 from customer360.domain.records import SourceRecord
 from customer360.domain.result import Err, Ok
 from customer360.domain.span import new_trace_id
 from customer360.domain.time_reference import NamedPastMonth, RelativeOffset
+from customer360.domain.trait_extraction import ExtractedTraits
 from customer360.domain.vocabulary import (
     FulfilmentState,
     SpanKind,
@@ -22,6 +24,7 @@ from customer360.domain.vocabulary import (
 )
 from customer360.ingestion.event_reading import EventReader
 from customer360.ingestion.record_parsing import parse_record
+from support_llm import make_client
 
 EVENTS = json.loads(Path("data/events.json").read_text(encoding="utf-8"))
 RAW_BY_ID: dict[str, dict[str, object]] = {
@@ -134,3 +137,10 @@ def test_a_reply_with_time_references_validates_into_typed_references() -> None:
         direction=TimeDirection.AGO,
     )
     assert facts.lasik_reference == NamedPastMonth(kind=TimeReferenceKind.NAMED_PAST_MONTH, month=3)
+
+
+def test_no_llm_output_schema_uses_one_of() -> None:
+    """The live API refuses `oneOf` in a strict schema (it takes `anyOf`). Check every output."""
+    for output_type in (ReadFacts, QueryPlan, AnswerText, ExtractedTraits):
+        schema = json.dumps(pydantic_function_tool(output_type)["function"])
+        assert "oneOf" not in schema, output_type.__name__
