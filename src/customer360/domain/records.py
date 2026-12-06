@@ -1,16 +1,16 @@
 """Typed records of events.json (brief 7). Contact data arrives here already tokenized."""
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
+from customer360.domain.japan_time import as_japan_time
 from customer360.domain.vocabulary import RecordType
 
 DATE_ONLY_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
 JST_MIDNIGHT_SUFFIX = "T00:00:00+09:00"
-JAPAN_STANDARD_TIME = timezone(timedelta(hours=9))
 
 type PhoneToken = Annotated[str, StringConstraints(pattern=r"^\[PHONE:[a-p]{12}\]$")]
 type EmailToken = Annotated[str, StringConstraints(pattern=r"^\[EMAIL:[a-p]{12}\]$")]
@@ -39,7 +39,7 @@ class SourceRecordBase(BaseModel):
     @classmethod
     def read_naive_datetime_as_jst(cls, value: datetime) -> datetime:
         """Brief 7: all times are JST, so a time without an offset is a JST time."""
-        return value.replace(tzinfo=JAPAN_STANDARD_TIME) if value.tzinfo is None else value
+        return as_japan_time(value)
 
 
 class CustomerProfileRecord(SourceRecordBase):

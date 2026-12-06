@@ -1,1 +1,100 @@
-"""Write and read redacted session turns in the Cognee session cache."""
+"""Write and read redacted session turns in the Cognee session cache.
+
+A turn is one JSON line with its turn_ref, speaker, time, text and attached catalog record. The
+key is `<customer_id>:<session_id>`, and the service builds it from the caller's customer, so a
+customer can never read the session of another customer. A live session is never bridged into the
+graph.
+"""
+
+from collections.abc import Mapping
+from typing import Protocol
+
+from pydantic import TypeAdapter
+
+from customer360.adapters.redaction import Redactor
+from customer360.adapters.validation import validate_data, validate_json_text
+from customer360.domain.catalog import CatalogEntry
+from customer360.domain.contract.base import ContractModel
+from customer360.domain.result import Err, Ok, Result
+from customer360.domain.session import RawSessionTurn, SessionTurn
+
+RAW_TURN_ADAPTER: TypeAdapter[RawSessionTurn] = TypeAdapter(RawSessionTurn)
+SESSION_TURN_ADAPTER: TypeAdapter[SessionTurn] = TypeAdapter(SessionTurn)
+
+
+class SessionEntryStore(Protocol):
+    async def write_session_entry(
+        self, customer_id: str, session_key: str, json_line: str
+    ) -> None: ...
+
+    async def read_session_entries(self, customer_id: str, session_key: str) -> tuple[str, ...]: ...
+
+
+class InvalidTurn(ContractModel):
+    """Field paths and error types only. Never the text."""
+
+    problems: str
+
+
+class TurnOfAnotherSession(ContractModel):
+    """The turn_ref of the turn does not start with the ID of the session."""
+
+
+type SessionTurnError = InvalidTurn | TurnOfAnotherSession
+
+
+def make_session_key(customer_id: str, session_id: str) -> str:
+    return f"{customer_id}:{session_id}"
+
+
+class SessionTurnService:
+    def __init__(
+        self,
+        *,
+        store: SessionEntryStore,
+        redactor: Redactor,
+        catalog: Mapping[str, CatalogEntry],
+    ) -> None:
+        self._store = store
+        self._redactor = redactor
+        self._catalog = catalog
+
+    async def record_session_turn(
+        self, customer_id: str, session_id: str, raw_turn: Mapping[str, object]
+    ) -> Result[SessionTurn, SessionTurnError]:
+        match validate_data(RAW_TURN_ADAPTER, raw_turn):
+            case Err(error=problems):
+                return Err(error=InvalidTurn(problems=problems.summary))
+            case Ok(value=raw):
+                pass
+        if not raw.turn_ref.startswith(f"{session_id}#"):
+            return Err(error=TurnOfAnotherSession())
+        turn = SessionTurn(
+            turn_ref=raw.turn_ref,
+            observed_at=raw.observed_at,
+            speaker=raw.speaker,
+            text=self._redactor.redact_text(raw.text, customer_id),
+            catalog_records=tuple(
+                self._catalog.get(attachment.sku, CatalogEntry(sku=attachment.sku))
+                for attachment in raw.attachments
+            ),
+        )
+        await self._store.write_session_entry(
+            customer_id, make_session_key(customer_id, session_id), turn.model_dump_json()
+        )
+        return Ok(value=turn)
+
+    async def read_session_turns(
+        self, customer_id: str, session_id: str
+    ) -> Result[tuple[SessionTurn, ...], InvalidTurn]:
+        entries = await self._store.read_session_entries(
+            customer_id, make_session_key(customer_id, session_id)
+        )
+        turns: list[SessionTurn] = []
+        for entry in entries:
+            match validate_json_text(SESSION_TURN_ADAPTER, entry):
+                case Ok(value=turn):
+                    turns.append(turn)
+                case Err(error=problems):
+                    return Err(error=InvalidTurn(problems=problems.summary))
+        return Ok(value=tuple(turns))

@@ -10,6 +10,7 @@ from typing import cast
 from uuid import UUID
 
 import cognee
+from cognee.api.v1.session.session import get_session
 from cognee.context_global_variables import set_database_global_context_variables
 from cognee.infrastructure.databases.graph import get_graph_engine
 from cognee.low_level import setup
@@ -57,6 +58,22 @@ class CogneeStore:
         scope = await self._scope_for(customer_id)
         async with set_database_global_context_variables(scope.dataset_id, scope.user_id):
             await add_data_points(list(nodes))
+
+    async def write_session_entry(self, customer_id: str, session_key: str, json_line: str) -> None:
+        """Write to the session cache only. Never bridge a live session into the graph."""
+        await self._scope_for(customer_id)
+        await cognee.remember(
+            json_line,
+            dataset_name=dataset_name_for(customer_id),
+            session_id=session_key,
+            self_improvement=False,
+        )
+
+    async def read_session_entries(self, customer_id: str, session_key: str) -> tuple[str, ...]:
+        scope = await self._scope_for(customer_id)
+        async with set_database_global_context_variables(scope.dataset_id, scope.user_id):
+            entries = await get_session(session_id=session_key)
+        return tuple(str(entry.answer) for entry in entries)
 
     async def read_graph(self, customer_id: str) -> StoredGraph:
         scope = await self._scope_for(customer_id)

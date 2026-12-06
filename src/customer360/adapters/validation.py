@@ -19,6 +19,15 @@ def summarize_validation_error(error: ValidationError) -> str:
     )
 
 
+def validate_json_text[ValidatedType](
+    adapter: TypeAdapter[ValidatedType], json_text: str
+) -> Result[ValidatedType, ValidationProblems]:
+    try:
+        return Ok(value=adapter.validate_json(json_text))
+    except ValidationError as error:
+        return Err(error=ValidationProblems(summary=summarize_validation_error(error)))
+
+
 def validate_data[ValidatedType](
     adapter: TypeAdapter[ValidatedType], unvalidated_value: object
 ) -> Result[ValidatedType, ValidationProblems]:

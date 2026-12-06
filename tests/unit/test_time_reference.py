@@ -3,15 +3,15 @@
 from datetime import date
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as strategy
+
 from customer360.domain.time_reference import (
     DateRange,
     NamedPastMonth,
     RelativeOffset,
     resolve_time_reference,
 )
-from hypothesis import given
-from hypothesis import strategies as strategy
-
 from customer360.domain.vocabulary import TimeDirection, TimeReferenceKind, TimeUnit
 
 
