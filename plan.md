@@ -44,7 +44,7 @@ Timebox: 6 focused hours. Work after hour 6 goes in commits with the prefix `pos
 
 ### 2.2 Working mode
 
-One writer on `main`. The agent never pushes.
+One writer. Each phase has its own branch from `main` (`p1-spike`, `p2-foundation`, ...). After the phase gate, the branch goes into `main` with a merge commit (`git merge --no-ff`, no squash). The agent never pushes.
 
 1. **Each slice:** the agent writes the failing tests from the brief first. The user approves the tests. Then the agent writes the code and commits when the tests pass.
 2. **Each phase end:** the `rules-reviewer` subagent checks the phase against the brief and this plan. The agent shows the proof of the exit criterion. The user reads the diff. The time log records the gate.
