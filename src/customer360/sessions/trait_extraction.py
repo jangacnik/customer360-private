@@ -7,6 +7,7 @@ a suggestion. A trait that names a turn that does not exist is dropped.
 
 import hashlib
 import json
+import unicodedata
 from collections.abc import Mapping, Sequence
 from typing import assert_never
 
@@ -87,13 +88,20 @@ def choose_category_and_status(
             assert_never(source_type)
 
 
+def remove_hidden_characters(text: str) -> str:
+    """The live model sometimes writes zero-width characters inside a word. They are noise."""
+    return "".join(character for character in text if unicodedata.category(character) != "Cf")
+
+
 def build_value(fields: Sequence[ExtractedValueField]) -> Mapping[str, JsonValue]:
     value: dict[str, JsonValue] = {}
     for field in fields:
         if field.items:
-            value[field.name] = [item.strip().lower() for item in field.items]
+            value[field.name] = [
+                remove_hidden_characters(item).strip().lower() for item in field.items
+            ]
         elif field.text is not None:
-            value[field.name] = field.text
+            value[field.name] = remove_hidden_characters(field.text)
     return value
 
 

@@ -46,6 +46,7 @@ class Ticket(CustomerScopedDataPoint):
 
 class Order(CustomerScopedDataPoint):
     channel: str | None = None
+    description: str | None = None
     amount_jpy: int | None = None
     fulfilment_state: FulfilmentState | None = None
     benefit_type: str | None = None

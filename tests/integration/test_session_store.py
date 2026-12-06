@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 import pytest_asyncio
-from support_llm import STEP_TIME, RecordingSink
 
 from customer360.adapters.clock import FixedClock
 from customer360.adapters.cognee_store import CogneeStore
@@ -15,6 +14,7 @@ from customer360.domain.result import Err, Ok
 from customer360.domain.span import new_trace_id
 from customer360.sessions.session_turns import SessionTurnService
 from support_graph import EVENTS, STEP_ONE, build_graph, ingest
+from support_llm import STEP_TIME, RecordingSink
 
 pytestmark = [pytest.mark.cognee, pytest.mark.asyncio(loop_scope="module")]
 SESSIONS = json.loads(Path("data/sessions.json").read_text(encoding="utf-8"))

@@ -40,3 +40,10 @@ Each entry has four parts: what went wrong, how I caught it, the fix, and the pr
 - **How it was caught:** The Claude Code `security-guidance` plugin flagged the pattern after the commit. The agent reproduced it: 4 of 6 inputs stayed raw. INV-7 does not catch this. But these inputs are real use cases, and a raw number would go to Cognee and to the LLM provider.
 - **Fix:** Only a digit or `+` before the number stops a match. Up to 3 separator characters are allowed between digits.
 - **Prevention:** The property test puts random Japanese and ASCII text directly before the number, and puts separator runs between the digit groups. It runs in the pre-commit unit-test hook.
+
+### A6. An offline schema check said "valid", and the live API refused the schema
+
+- **What went wrong:** `ReadFacts` held a discriminated union (`TimeReference`). Pydantic writes it as `oneOf`. The strict structured-output mode of OpenAI does not accept `oneOf`, only `anyOf`. The offline test built the schema with `pydantic_function_tool`, never sent it, and passed. Its docstring said "valid for OpenAI", which it could not prove.
+- **How I caught it:** The first live run of the query test failed with `Invalid schema for response_format 'ReadFacts': 'oneOf' is not permitted`. No earlier live run had used that schema.
+- **Fix:** `TimeReference` is a plain union, so the schema holds `anyOf`.
+- **Prevention:** `test_no_llm_output_schema_uses_one_of` in `tests/unit/test_event_reading.py` checks every LLM output schema (the facts, the plan, the answer and the traits) and runs in the pre-commit hook.

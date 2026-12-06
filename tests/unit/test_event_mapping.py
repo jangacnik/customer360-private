@@ -197,3 +197,16 @@ def test_a_trait_of_another_customer_is_an_error() -> None:
     foreign_trait = SAMPLE_TRAITS[0].model_copy(update={"customer_id": "CUST-JP-2077"})
     outcome = map_records_to_graph(STEP_ONE, RESOLUTIONS, CATALOG, (foreign_trait,))
     assert outcome == Err(error=MixedCustomers())
+
+
+def test_an_order_keeps_the_redacted_text_of_its_record_as_its_description() -> None:
+    """Retrieval finds the orders that a question names (for example a product) by this text."""
+    graph = build_graph(ALL_RECORDS)
+    assert "Aviator" in (typed_node(graph, "ORD-5001", Order).description or "")
+    assert "Rx RX-2024-01" in (typed_node(graph, "ORD-5003", Order).description or "")
+    assert "Replacement order dispatched" in (
+        typed_node(graph, "ORD-5002", Order).description or ""
+    )
+    assert "1234" not in " ".join(
+        node.description or "" for node in graph.nodes if isinstance(node, Order)
+    )

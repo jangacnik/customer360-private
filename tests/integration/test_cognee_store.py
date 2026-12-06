@@ -1,9 +1,12 @@
 """Cognee store: INV-1 re-ingest, INV-2 isolation and stored properties (needs the key)."""
 
+from datetime import date, datetime
+
 import pytest
 import pytest_asyncio
 
 from customer360.adapters.cognee_store import CogneeStore
+from customer360.retrieval.snapshot import build_snapshot
 from support_graph import (
     ALL_RECORDS,
     EVENTS,
@@ -81,3 +84,18 @@ async def test_a_sku_stores_its_catalog_facts(store: CogneeStore) -> None:
     sku = graph.nodes["AU2090T-1A"]
     assert sku["nose_pad_spec"] == "Asian fit"
     assert sku["type"] == "ProductSku"
+
+
+async def test_the_snapshot_reads_stored_values_as_stored(store: CogneeStore) -> None:
+    """Real Cognee gives text for dates and times: the typed accessors must read them."""
+    graph = await store.read_graph(FIRST_CUSTOMER_ID)
+    snapshot = build_snapshot(FIRST_CUSTOMER_ID, graph.nodes, graph.edges)
+    order = snapshot.nodes["ORD-5001"]
+    assert order.integer("amount_jpy") == 13000
+    assert order.moment("observed_at") == datetime.fromisoformat("2024-03-10T00:00:00+09:00")
+    assert "Aviator" in (order.text("description") or "")
+    cancellation_ticket = snapshot.nodes["TCK-1309"]
+    assert cancellation_ticket.flag("cancellation_requested") is True
+    assert cancellation_ticket.day("lasik_planned_on") == date(2026, 1, 22)
+    assert snapshot.nodes["RX-2024-01"].number("pd_mm") == 62.0
+    assert set(snapshot.nodes) == set(graph.nodes)

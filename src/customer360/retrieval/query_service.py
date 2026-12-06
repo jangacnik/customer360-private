@@ -1,0 +1,220 @@
+"""query360 in READ mode: plan, walk the graph, derive claims, write the answer (brief 5.1, 6.4).
+
+The graph of the customer comes from the dataset of the customer only, so a question can never
+read another customer. The live session is read only when the caller names it.
+"""
+
+import time
+from collections.abc import Mapping, Sequence
+from typing import Protocol, assert_never
+
+from customer360.adapters.clock import Clock
+from customer360.adapters.cognee_store import StoredGraph
+from customer360.adapters.identifiers import are_plain_identifiers
+from customer360.adapters.llm import LlmError
+from customer360.adapters.redaction import Redactor
+from customer360.domain.contract.base import ContractModel
+from customer360.domain.contract.guard import GuardResult
+from customer360.domain.contract.query_result import Claim, EdgeTraversed, Query360Result
+from customer360.domain.contract.telemetry import Telemetry
+from customer360.domain.contract.traits import TraitRecord
+from customer360.domain.result import Err, Ok, Result
+from customer360.domain.session import SessionTurn
+from customer360.domain.span import Span, SpanSink, TraceId, new_span_id, new_trace_id
+from customer360.domain.vocabulary import LlmPurpose, QueryIntent, QueryMode, SpanKind, Verdict
+from customer360.retrieval.answer_writer import AnswerWriter
+from customer360.retrieval.claims import derive_lifecycle_claims, make_claim
+from customer360.retrieval.next_step import derive_next_step_claims
+from customer360.retrieval.planner import QueryPlanner
+from customer360.retrieval.product_matching import derive_try_on_claims
+from customer360.retrieval.rx_status import derive_profile_claims
+from customer360.retrieval.snapshot import CustomerSnapshot, build_snapshot
+from customer360.retrieval.trait_records import read_traits
+from customer360.retrieval.traversal import traverse
+from customer360.sessions.session_turns import InvalidIdentifier, InvalidTurn, SessionTurnService
+
+MILLISECONDS_PER_SECOND = 1000
+READ_RATIONALE = "Read-only status lookup."
+
+
+class GraphReader(Protocol):
+    async def read_graph(self, customer_id: str) -> StoredGraph: ...
+
+
+class ModeNotSupported(ContractModel):
+    """This mode is not available yet."""
+
+
+type QueryError = ModeNotSupported | InvalidIdentifier | InvalidTurn | LlmError
+
+
+def assemble_claims(
+    snapshot: CustomerSnapshot,
+    traits: Sequence[TraitRecord],
+    session_id: str | None,
+    session_turns: Sequence[SessionTurn],
+) -> tuple[Claim, ...]:
+    profile_claims = derive_profile_claims(snapshot, traits)
+    try_on_drafts = (
+        derive_try_on_claims(session_id, session_turns, traits) if session_id is not None else ()
+    )
+    next_step_drafts = derive_next_step_claims(snapshot.customer_id, profile_claims, try_on_drafts)
+    advisory_claims = tuple(make_claim(draft) for draft in [*try_on_drafts, *next_step_drafts])
+    all_claims = (*derive_lifecycle_claims(snapshot), *profile_claims, *advisory_claims)
+    return tuple(
+        sorted(
+            all_claims, key=lambda claim: (claim.subject, claim.predicate.value, str(claim.object))
+        )
+    )
+
+
+class QueryService:
+    def __init__(
+        self,
+        *,
+        graph: GraphReader,
+        turns: SessionTurnService,
+        planner: QueryPlanner,
+        writer: AnswerWriter,
+        redactor: Redactor,
+        models: Mapping[LlmPurpose, str],
+        trace_sink: SpanSink,
+        clock: Clock,
+    ) -> None:
+        self._graph = graph
+        self._turns = turns
+        self._planner = planner
+        self._writer = writer
+        self._redactor = redactor
+        self._models = models
+        self._trace_sink = trace_sink
+        self._clock = clock
+
+    async def query360(
+        self,
+        customer_id: str,
+        question: str,
+        mode: QueryMode,
+        active_session_id: str | None,
+    ) -> Result[Query360Result, QueryError]:
+        match mode:
+            case QueryMode.READ:
+                pass
+            case QueryMode.EXECUTE_ACTION:
+                return Err(error=ModeNotSupported())
+            case _:
+                assert_never(mode)
+        session_ids = () if active_session_id is None else (active_session_id,)
+        if not are_plain_identifiers(self._redactor, customer_id, *session_ids):
+            return Err(error=InvalidIdentifier())
+        timer_start = time.perf_counter()
+        trace_id = new_trace_id()
+        plan_outcome = await self._planner.plan(customer_id, question, trace_id)
+        match plan_outcome:
+            case Err(error=plan_error):
+                return Err(error=plan_error)
+            case Ok(value=planned):
+                pass
+            case _:
+                assert_never(plan_outcome)
+        session_outcome = await self._read_session(customer_id, active_session_id, trace_id)
+        match session_outcome:
+            case Err(error=session_error):
+                return Err(error=session_error)
+            case Ok(value=session_turns):
+                pass
+            case _:
+                assert_never(session_outcome)
+        stored = await self._graph.read_graph(customer_id)
+        snapshot = build_snapshot(customer_id, stored.nodes, stored.edges)
+        subgraph = traverse(snapshot, planned.plan, session_turns)
+        visited = snapshot.restrict(subgraph.node_ids)
+        traits = read_traits(visited)
+        claims = assemble_claims(visited, traits, active_session_id, session_turns)
+        self._write_retrieval_span(
+            trace_id,
+            customer_id,
+            planned.plan.intents,
+            subgraph.node_ids,
+            claims,
+            bool(session_turns),
+        )
+        answer_outcome = await self._writer.write(customer_id, question, claims, traits, trace_id)
+        match answer_outcome:
+            case Err(error=answer_error):
+                return Err(error=answer_error)
+            case Ok(value=written):
+                pass
+            case _:
+                assert_never(answer_outcome)
+        return Ok(
+            value=Query360Result(
+                query_id=trace_id,
+                trace_id=trace_id,
+                answer=written.answer,
+                nodes_visited=subgraph.node_ids,
+                edges_traversed=tuple(
+                    EdgeTraversed(
+                        source_id=edge.source_id, relation=edge.relation, target_id=edge.target_id
+                    )
+                    for edge in subgraph.edges
+                ),
+                claims=claims,
+                traits_referenced=traits,
+                session_memory_hit=bool(session_turns),
+                proposed_actions=(),
+                executed_actions=(),
+                guard=GuardResult(
+                    verdict=Verdict.ALLOW,
+                    deterministic_checks_passed=True,
+                    guard_model_used=None,
+                    violation_codes=(),
+                    approval_reasons=(),
+                    action_results=(),
+                    rationale=READ_RATIONALE,
+                ),
+                telemetry=Telemetry(
+                    models_routed=tuple(
+                        sorted({self._models[LlmPurpose.PLANNER], self._models[LlmPurpose.ANSWER]})
+                    ),
+                    answer_llm_calls=1,
+                    parse_llm_calls=1,
+                    guard_llm_calls=0,
+                    tokens_used=planned.tokens_used + written.tokens_used,
+                    latency_ms=round((time.perf_counter() - timer_start) * MILLISECONDS_PER_SECOND),
+                ),
+            )
+        )
+
+    async def _read_session(
+        self, customer_id: str, session_id: str | None, trace_id: TraceId
+    ) -> Result[tuple[SessionTurn, ...], InvalidTurn | InvalidIdentifier]:
+        if session_id is None:
+            return Ok(value=())
+        return await self._turns.read_session_turns(customer_id, session_id, trace_id)
+
+    def _write_retrieval_span(
+        self,
+        trace_id: TraceId,
+        customer_id: str,
+        intents: Sequence[QueryIntent],
+        node_ids: Sequence[str],
+        claims: Sequence[Claim],
+        session_memory_hit: bool,
+    ) -> None:
+        self._trace_sink.write(
+            Span(
+                trace_id=trace_id,
+                span_id=new_span_id(),
+                name=SpanKind.RETRIEVAL,
+                start_time=self._clock.now(),
+                duration_ms=0,
+                attributes={
+                    "customer_id": customer_id,
+                    "intents": tuple(intent.value for intent in intents),
+                    "node_count": len(node_ids),
+                    "claim_count": len(claims),
+                    "session_memory_hit": session_memory_hit,
+                },
+            )
+        )

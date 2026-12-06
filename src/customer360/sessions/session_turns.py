@@ -9,11 +9,12 @@ graph.
 import re
 import time
 from collections.abc import Mapping
-from typing import Protocol
+from typing import Protocol, assert_never
 
 from pydantic import TypeAdapter
 
 from customer360.adapters.clock import Clock
+from customer360.adapters.identifiers import are_plain_identifiers
 from customer360.adapters.redaction import Redactor
 from customer360.adapters.validation import validate_data, validate_json_text
 from customer360.domain.catalog import CatalogEntry
@@ -33,7 +34,6 @@ from customer360.domain.vocabulary import SpanKind
 RAW_TURN_ADAPTER: TypeAdapter[RawSessionTurn] = TypeAdapter(RawSessionTurn)
 SESSION_TURN_ADAPTER: TypeAdapter[SessionTurn] = TypeAdapter(SessionTurn)
 MILLISECONDS_PER_SECOND = 1000
-IDENTIFIER_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 MAX_TURN_NUMBER_DIGITS = 6  # a turn number this short cannot hold a phone number
 
 
@@ -82,24 +82,19 @@ class SessionTurnService:
         self._trace_sink = trace_sink
         self._clock = clock
 
-    def _are_plain_identifiers(self, customer_id: str, session_id: str) -> bool:
-        """A plain ID has no space and no phone or email shape. It is safe in a key and a span."""
-        return all(
-            IDENTIFIER_PATTERN.fullmatch(identifier) is not None
-            and self._redactor.redact_text(identifier, customer_id) == identifier
-            for identifier in (customer_id, session_id)
-        )
-
     async def record_session_turn(
         self, customer_id: str, session_id: str, raw_turn: Mapping[str, object]
     ) -> Result[SessionTurn, SessionTurnError]:
-        if not self._are_plain_identifiers(customer_id, session_id):
+        if not are_plain_identifiers(self._redactor, customer_id, session_id):
             return Err(error=InvalidIdentifier())
-        match validate_data(RAW_TURN_ADAPTER, raw_turn):
+        raw_outcome = validate_data(RAW_TURN_ADAPTER, raw_turn)
+        match raw_outcome:
             case Err(error=problems):
                 return Err(error=InvalidTurn(problems=problems.summary))
             case Ok(value=raw):
                 pass
+            case _:
+                assert_never(raw_outcome)
         if not re.fullmatch(
             rf"{re.escape(session_id)}#[0-9]{{1,{MAX_TURN_NUMBER_DIGITS}}}", raw.turn_ref
         ):
@@ -135,7 +130,7 @@ class SessionTurnService:
     async def read_session_turns(
         self, customer_id: str, session_id: str, trace_id: TraceId
     ) -> Result[tuple[SessionTurn, ...], InvalidTurn | InvalidIdentifier]:
-        if not self._are_plain_identifiers(customer_id, session_id):
+        if not are_plain_identifiers(self._redactor, customer_id, session_id):
             return Err(error=InvalidIdentifier())
         timer_start = time.perf_counter()
         entries = await self._store.read_session_entries(
@@ -143,11 +138,14 @@ class SessionTurnService:
         )
         turns: list[SessionTurn] = []
         for entry in entries:
-            match validate_json_text(SESSION_TURN_ADAPTER, entry):
+            turn_outcome = validate_json_text(SESSION_TURN_ADAPTER, entry)
+            match turn_outcome:
                 case Ok(value=turn):
                     turns.append(turn)
                 case Err(error=problems):
                     return Err(error=InvalidTurn(problems=problems.summary))
+                case _:
+                    assert_never(turn_outcome)
         self._write_span(
             SpanKind.SESSION_READ,
             trace_id,

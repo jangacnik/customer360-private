@@ -8,6 +8,7 @@ from pathlib import Path
 
 from cognee.modules.graph.utils.get_graph_from_model import get_graph_from_model
 
+from customer360.adapters.cognee_store import StoredGraph
 from customer360.adapters.redaction import Redactor
 from customer360.datapoints.base import CustomerScopedDataPoint
 from customer360.domain.catalog import CatalogEntry
@@ -17,6 +18,7 @@ from customer360.domain.records import SourceRecord
 from customer360.domain.result import Err, Ok
 from customer360.domain.time_reference import RelativeOffset
 from customer360.domain.vocabulary import (
+    EdgeRelation,
     FulfilmentState,
     SourceType,
     Speaker,
@@ -33,6 +35,7 @@ from customer360.ingestion.event_mapping import (
     map_records_to_graph,
 )
 from customer360.ingestion.record_parsing import parse_record
+from customer360.retrieval.snapshot import CustomerSnapshot, build_snapshot
 
 EVENTS = json.loads(Path("data/events.json").read_text(encoding="utf-8"))
 CATALOG_RAW = json.loads(Path("data/catalog.json").read_text(encoding="utf-8"))
@@ -193,3 +196,23 @@ SAMPLE_TRAITS = (
     make_sample_trait("TRAIT-A", "frame_preference", SourceType.USER_REPORTED),
     make_sample_trait("TRAIT-B", "plano_blue_light_suggestion", SourceType.AGENT_SUGGESTED),
 )
+
+
+def snapshot_of(graph: GraphBuild, customer_id: str = CUSTOMER_ID) -> CustomerSnapshot:
+    """The snapshot of a built graph, as the store would give it back (types and values)."""
+    edge_field_names = {relation.value.lower() for relation in EdgeRelation}
+    nodes = {
+        node.business_id: {**node.model_dump(exclude=edge_field_names), "type": type(node).__name__}
+        for node in graph.nodes
+    }
+    return build_snapshot(customer_id, nodes, sorted(extract_edges(graph)))
+
+
+def stored_graph_of(graph: GraphBuild) -> StoredGraph:
+    """What the Cognee store gives back for a built graph, without Cognee."""
+    edge_field_names = {relation.value.lower() for relation in EdgeRelation}
+    nodes = {
+        node.business_id: {**node.model_dump(exclude=edge_field_names), "type": type(node).__name__}
+        for node in graph.nodes
+    }
+    return StoredGraph(nodes=nodes, edges=tuple(sorted(extract_edges(graph))), other_node_count=0)

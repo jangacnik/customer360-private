@@ -204,6 +204,7 @@ def contribute_order(ingested: IngestedRecord, record: OrderRecord) -> Contribut
         record.id,
         ingested,
         channel=record.channel,
+        description=record.details,
         amount_jpy=facts.amount_jpy,
         fulfilment_state=facts.fulfilment_state,
         benefit_type=record.benefit_type,
@@ -237,6 +238,7 @@ def contribute_store_purchase(
         Order,
         record.id,
         ingested,
+        description=record.details,
         amount_jpy=facts.amount_jpy,
         fulfilment_state=facts.fulfilment_state,
     )
@@ -266,6 +268,7 @@ def contribute_system_event(ingested: IngestedRecord, record: SystemEventRecord)
         Order,
         record.id,
         ingested,
+        description=record.details,
         amount_jpy=facts.amount_jpy,
         fulfilment_state=facts.fulfilment_state,
         benefit_type=record.benefit_type,

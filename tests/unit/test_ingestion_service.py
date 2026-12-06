@@ -5,7 +5,6 @@ from datetime import datetime
 from typing import cast
 
 from pydantic import BaseModel
-from support_llm import make_client_with_transport
 
 from customer360.adapters.llm import (
     LlmMessage,
@@ -36,6 +35,7 @@ from customer360.ingestion.ingestion_service import (
 )
 from customer360.ingestion.record_parsing import UnknownRecordType
 from support_graph import CATALOG, CUSTOMER_ID, EVENTS, RECORDED_AT, SAMPLE_TRAITS
+from support_llm import make_client_with_transport
 
 FIRST_CUSTOMER_RECORDS: list[dict[str, object]] = EVENTS["step_1"][:21]
 RAW_BY_ID = {str(raw["id"]): raw for raw in FIRST_CUSTOMER_RECORDS}
