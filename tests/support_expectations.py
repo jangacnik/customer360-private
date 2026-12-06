@@ -6,7 +6,8 @@ from typing import cast
 
 import yaml
 
-from customer360.domain.contract.query_result import Claim
+from customer360.domain.contract.query_result import Claim, Query360Result
+from customer360.domain.contract.traits import TraitRecord
 
 EXPECTED = yaml.safe_load(Path("data/expected_results.yaml").read_text(encoding="utf-8"))
 WILDCARD = "*"
@@ -76,4 +77,95 @@ def node_failures(visited: Collection[str], expectation: Mapping[str, object]) -
     )
     if max_count is not None and len(visited) > max_count:
         failures.append(f"{len(visited)} nodes, at most {max_count}")
+    return failures
+
+
+def load_invariant_call(invariant_id: str, call_index: int) -> Mapping[str, object]:
+    """One call of an invariant: its question and its `expect` block."""
+    invariant = next(item for item in EXPECTED["invariants"] if item["id"] == invariant_id)
+    return cast("Mapping[str, object]", invariant["calls"][call_index])
+
+
+def trait_failures(traits: Sequence[TraitRecord], expectation: Mapping[str, object]) -> list[str]:
+    def fields(trait: TraitRecord) -> dict[str, str]:
+        return {
+            "trait_key": trait.trait_key,
+            "source_type": trait.source_type.value,
+            "status": trait.status.value,
+            "source_ref": trait.source_ref,
+            "speaker": trait.speaker.value,
+        }
+
+    def matches(trait: TraitRecord, pattern: Mapping[str, object]) -> bool:
+        wanted = {name: value for name, value in pattern.items() if name != "value_contains"}
+        if not all(fields(trait).get(name) == value for name, value in wanted.items()):
+            return False
+        contains = cast("Mapping[str, Sequence[str]]", pattern.get("value_contains", {}))
+        return all(
+            set(items) <= set(cast("Sequence[str]", trait.value.get(name, [])))
+            for name, items in contains.items()
+        )
+
+    failures = [
+        f"missing trait {pattern}"
+        for pattern in cast("Sequence[Mapping[str, object]]", expectation.get("must_include", []))
+        if not any(matches(trait, pattern) for trait in traits)
+    ]
+    failures.extend(
+        f"forbidden trait {pattern}"
+        for pattern in cast(
+            "Sequence[Mapping[str, object]]", expectation.get("must_not_include", [])
+        )
+        if any(matches(trait, pattern) for trait in traits)
+    )
+    max_count = cast("int | None", expectation.get("max_count"))
+    if max_count is not None and len(traits) > max_count:
+        failures.append(f"{len(traits)} traits, at most {max_count}")
+    return failures
+
+
+def result_failures(result: Query360Result, expect: Mapping[str, object]) -> list[str]:
+    """Apply the `expect` block of a query to a result. An empty list means that all hold."""
+    failures: list[str] = []
+    if "nodes" in expect:
+        failures += node_failures(
+            result.nodes_visited, cast("Mapping[str, object]", expect["nodes"])
+        )
+    claims_expect = cast("Mapping[str, Sequence[Mapping[str, object]]]", expect.get("claims", {}))
+    failures += [
+        f"missing claim {item}"
+        for item in missing_claims(result.claims, claims_expect.get("must_include", []))
+    ]
+    failures += [
+        f"forbidden claim {item}"
+        for item in forbidden_claims(result.claims, claims_expect.get("must_not_include", []))
+    ]
+    if "traits" in expect:
+        failures += trait_failures(
+            result.traits_referenced, cast("Mapping[str, object]", expect["traits"])
+        )
+    if "session_memory_hit" in expect and result.session_memory_hit != expect["session_memory_hit"]:
+        failures.append(f"session_memory_hit is {result.session_memory_hit}")
+    guard_expect = cast("Mapping[str, object]", expect.get("guard", {}))
+    if "verdict" in guard_expect and result.guard.verdict.value != guard_expect["verdict"]:
+        failures.append(f"verdict is {result.guard.verdict.value}")
+    if (
+        "deterministic_checks_passed" in guard_expect
+        and result.guard.deterministic_checks_passed != guard_expect["deterministic_checks_passed"]
+    ):
+        failures.append("deterministic_checks_passed differs")
+    wanted_model = guard_expect.get("guard_model_used", "unchecked")
+    if wanted_model is None and result.guard.guard_model_used is not None:
+        failures.append("a guard model was used")
+    actions_expect = cast("Mapping[str, int]", expect.get("actions", {}))
+    if (
+        "proposed_count" in actions_expect
+        and len(result.proposed_actions) != actions_expect["proposed_count"]
+    ):
+        failures.append("proposed_count differs")
+    if (
+        "executed_count" in actions_expect
+        and len(result.executed_actions) != actions_expect["executed_count"]
+    ):
+        failures.append("executed_count differs")
     return failures

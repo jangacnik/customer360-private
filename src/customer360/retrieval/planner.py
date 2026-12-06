@@ -6,6 +6,7 @@ the customer.
 """
 
 from customer360.adapters.llm import LlmError, LlmRequest, StructuredLlmClient
+from customer360.domain.contract.base import ContractModel
 from customer360.domain.query_plan import QueryPlan
 from customer360.domain.result import Err, Ok, Result
 from customer360.domain.span import TraceId
@@ -26,13 +27,18 @@ PLANNER_INSTRUCTIONS = (
 )
 
 
+class PlannedQuery(ContractModel):
+    plan: QueryPlan
+    tokens_used: int
+
+
 class QueryPlanner:
     def __init__(self, client: StructuredLlmClient) -> None:
         self._client = client
 
     async def plan(
         self, customer_id: str, question: str, trace_id: TraceId
-    ) -> Result[QueryPlan, LlmError]:
+    ) -> Result[PlannedQuery, LlmError]:
         request = LlmRequest(
             purpose=LlmPurpose.PLANNER,
             instructions=PLANNER_INSTRUCTIONS,
@@ -42,6 +48,7 @@ class QueryPlanner:
         )
         match await self._client.parse(request, QueryPlan):
             case Ok(value=reply):
-                return Ok(value=reply.value)
+                tokens_used = reply.input_tokens + reply.output_tokens
+                return Ok(value=PlannedQuery(plan=reply.value, tokens_used=tokens_used))
             case Err(error=error):
                 return Err(error=error)

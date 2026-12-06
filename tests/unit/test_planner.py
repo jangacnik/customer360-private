@@ -5,7 +5,7 @@ from customer360.domain.query_plan import QueryPlan
 from customer360.domain.result import Err, Ok
 from customer360.domain.span import new_trace_id
 from customer360.domain.vocabulary import QueryIntent, SpanKind
-from customer360.retrieval.planner import QueryPlanner
+from customer360.retrieval.planner import PlannedQuery, QueryPlanner
 from support_llm import make_client
 
 CUSTOMER_ID = "CUST-JP-1042"
@@ -19,7 +19,7 @@ async def test_the_planner_returns_the_plan_of_the_llm() -> None:
     """Plan D-08: intents from a closed enum, plus the anchors that the question names."""
     client, _, sink, _ = make_client([ParsedReply(value=PLAN, input_tokens=50, output_tokens=10)])
     outcome = await QueryPlanner(client).plan(CUSTOMER_ID, QUESTION, new_trace_id())
-    assert outcome == Ok(value=PLAN)
+    assert outcome == Ok(value=PlannedQuery(plan=PLAN, tokens_used=60))
     [span] = sink.spans
     assert span.name == SpanKind.LLM_PARSE
     assert span.attributes["purpose"] == "planner"

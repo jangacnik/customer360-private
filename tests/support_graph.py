@@ -8,6 +8,7 @@ from pathlib import Path
 
 from cognee.modules.graph.utils.get_graph_from_model import get_graph_from_model
 
+from customer360.adapters.cognee_store import StoredGraph
 from customer360.adapters.redaction import Redactor
 from customer360.datapoints.base import CustomerScopedDataPoint
 from customer360.domain.catalog import CatalogEntry
@@ -205,3 +206,13 @@ def snapshot_of(graph: GraphBuild, customer_id: str = CUSTOMER_ID) -> CustomerSn
         for node in graph.nodes
     }
     return build_snapshot(customer_id, nodes, sorted(extract_edges(graph)))
+
+
+def stored_graph_of(graph: GraphBuild) -> StoredGraph:
+    """What the Cognee store gives back for a built graph, without Cognee."""
+    edge_field_names = {relation.value.lower() for relation in EdgeRelation}
+    nodes = {
+        node.business_id: {**node.model_dump(exclude=edge_field_names), "type": type(node).__name__}
+        for node in graph.nodes
+    }
+    return StoredGraph(nodes=nodes, edges=tuple(sorted(extract_edges(graph))), other_node_count=0)
