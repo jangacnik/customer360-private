@@ -1,5 +1,6 @@
 """Span model with OpenTelemetry field names, trace and span IDs, and the sink protocol."""
 
+import re
 import secrets
 from collections.abc import Mapping
 from datetime import datetime
@@ -13,6 +14,7 @@ from customer360.domain.vocabulary import SpanKind
 TRACE_ID_PREFIX = "trc_"
 TRACE_ID_HEX_BYTES = 16
 SPAN_ID_HEX_BYTES = 8
+LONG_DIGIT_RUN_PATTERN = re.compile(r"[0-9]{9}")
 
 type TraceId = Annotated[str, StringConstraints(pattern=r"^trc_[0-9a-f]{32}$")]
 type SpanId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{16}$")]
@@ -28,12 +30,20 @@ class Span(ContractModel):
     attributes: Mapping[str, SpanAttributeValue]
 
 
+def random_hex_without_long_digit_runs(byte_count: int) -> str:
+    """A run of 9 digits can look like a phone number to the trace mask and to a phone scan."""
+    while True:
+        candidate = secrets.token_hex(byte_count)
+        if not LONG_DIGIT_RUN_PATTERN.search(candidate):
+            return candidate
+
+
 def new_trace_id() -> TraceId:
-    return f"{TRACE_ID_PREFIX}{secrets.token_hex(TRACE_ID_HEX_BYTES)}"
+    return f"{TRACE_ID_PREFIX}{random_hex_without_long_digit_runs(TRACE_ID_HEX_BYTES)}"
 
 
 def new_span_id() -> SpanId:
-    return secrets.token_hex(SPAN_ID_HEX_BYTES)
+    return random_hex_without_long_digit_runs(SPAN_ID_HEX_BYTES)
 
 
 class SpanSink(Protocol):

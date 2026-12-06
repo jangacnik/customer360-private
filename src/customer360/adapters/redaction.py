@@ -68,6 +68,16 @@ class Redactor:
             phone_replacement=make_tokenizer(PiiKind.PHONE, canonicalize_phone),
         )
 
+    def tokenize_phone(self, phone: str, customer_id: str) -> str:
+        """Tokenize a whole phone field in any format, also a foreign one."""
+        canonical_phone = canonicalize_phone(unicodedata.normalize("NFKC", phone))
+        return self._make_token(PiiKind.PHONE, customer_id, canonical_phone)
+
+    def tokenize_email(self, email: str, customer_id: str) -> str:
+        """Tokenize a whole email field in any format."""
+        canonical_email = canonicalize_email(unicodedata.normalize("NFKC", email))
+        return self._make_token(PiiKind.EMAIL, customer_id, canonical_email)
+
     def mask_for_writer(self, text: str) -> str:
         """Last pass before a trace or result line: raw PII left over becomes [KIND]."""
         return self._replace_pii_and_secrets(

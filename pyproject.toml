@@ -36,6 +36,8 @@ pythonVersion = "3.14"
 include = ["src", "tests", "scripts", "eval_runner.py", ".claude/hooks"]
 venvPath = "."
 venv = ".venv"
+extraPaths = ["tests"]
+reportMissingTypeStubs = false  # cognee ships no stubs and no py.typed
 
 [tool.ruff]
 target-version = "py314"
@@ -68,6 +70,7 @@ select = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+pythonpath = ["tests"]
 asyncio_default_fixture_loop_scope = "function"
 markers = [
     "llm: calls a real LLM (costs money, not run in pre-commit)",

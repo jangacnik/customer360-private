@@ -123,6 +123,67 @@ class SpanKind(StrEnum):
     LLM_PARSE = "llm_parse"
 
 
+class FulfilmentState(StrEnum):
+    DELIVERED = "DELIVERED"
+    DISPATCHED = "DISPATCHED"
+
+
+class SubscriptionStatus(StrEnum):
+    ACTIVE = "ACTIVE"
+    CANCELLED = "CANCELLED"
+
+
+class TimeUnit(StrEnum):
+    DAY = "day"
+    WEEK = "week"
+    MONTH = "month"
+    YEAR = "year"
+
+
+class TimeDirection(StrEnum):
+    AGO = "ago"
+    FROM_NOW = "from_now"
+
+
+class TimeReferenceKind(StrEnum):
+    RELATIVE_OFFSET = "relative_offset"
+    NAMED_PAST_MONTH = "named_past_month"
+
+
+class RecordType(StrEnum):
+    CUSTOMER_PROFILE = "customer_profile"
+    ORDER = "order"
+    STORE_PURCHASE = "store_purchase"
+    SYSTEM_EVENT = "system_event"
+    CHAT_TRANSCRIPT = "chat_transcript"
+    SERVICE_LOG = "service_log"
+    REFUND_EVENT = "refund_event"
+    SUBSCRIPTION_STATUS_EVENT = "subscription_status_event"
+
+
+class EdgeRelation(StrEnum):
+    PLACED = "PLACED"
+    PURCHASED_AT = "PURCHASED_AT"
+    REPORTED_IN = "REPORTED_IN"
+    SERVICED_AT = "SERVICED_AT"
+    SERVICES = "SERVICES"
+    REPLACED_BY = "REPLACED_BY"
+    RETURN_INITIATED = "RETURN_INITIATED"
+    REFUNDED_BY = "REFUNDED_BY"
+    REFUND_CHARGED_AGAINST = "REFUND_CHARGED_AGAINST"
+    RESOLVED_BY = "RESOLVED_BY"
+    STARTED_BY = "STARTED_BY"
+    CANCELLED_BY = "CANCELLED_BY"
+    CANCELLATION_REQUESTED_IN = "CANCELLATION_REQUESTED_IN"
+    REDEEMED_UNDER = "REDEEMED_UNDER"
+    BENEFICIARY = "BENEFICIARY"
+    USES_PROFILE = "USES_PROFILE"
+    SUPERSEDED_BY = "SUPERSEDED_BY"
+    VERIFIED_BY = "VERIFIED_BY"
+    FIT_CHECKED = "FIT_CHECKED"
+    HAS_TRAIT = "HAS_TRAIT"
+
+
 class LlmPurpose(StrEnum):
     PLANNER = "planner"
     EVENT_READER = "event_reader"

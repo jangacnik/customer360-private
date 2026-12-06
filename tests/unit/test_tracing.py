@@ -87,3 +87,14 @@ def test_sink_masks_each_line_before_writing(tmp_path: Path) -> None:
     written = trace_path.read_text(encoding="utf-8")
     assert "090-1234-5678" not in written
     assert "[PHONE]" in written
+
+
+def test_generated_ids_never_hold_a_run_of_9_digits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """INV-7: a random ID must not look like a phone number to the final mask or the scan."""
+    draws = iter(["0" * 32, "0123456789" + "a" * 22, "ab12" * 8])
+
+    def draw_next_hex(_byte_count: int) -> str:
+        return next(draws)
+
+    monkeypatch.setattr("customer360.domain.span.secrets.token_hex", draw_next_hex)
+    assert new_trace_id() == "trc_" + "ab12" * 8

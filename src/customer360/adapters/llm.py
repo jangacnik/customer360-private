@@ -11,6 +11,7 @@ from pydantic import BaseModel, ValidationError
 
 from customer360.adapters.clock import Clock
 from customer360.adapters.redaction import Redactor
+from customer360.adapters.validation import summarize_validation_error
 from customer360.domain.contract.base import ContractModel
 from customer360.domain.result import Err, Ok, Result
 from customer360.domain.span import Span, SpanSink, TraceId, new_span_id
@@ -235,14 +236,6 @@ def to_input_message(message: LlmMessage) -> EasyInputMessageParam:
             return {"role": "user", "content": message.content}
         case _:
             assert_never(message.role)
-
-
-def summarize_validation_error(error: ValidationError) -> str:
-    """Field paths and error types only. Never the input values."""
-    return "; ".join(
-        f"{'.'.join(str(part) for part in detail['loc'])}: {detail['type']}"
-        for detail in error.errors(include_input=False, include_url=False)
-    )
 
 
 class OpenAiTransport:
