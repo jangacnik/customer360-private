@@ -1,82 +1,30 @@
 """LLM client: structured output, repair retry, transport retries, LLM spans (plan D-12)."""
 
 import re
-from collections.abc import Sequence
-from datetime import datetime
-from typing import cast
 
 from pydantic import BaseModel
+from support_llm import make_client
 
-from customer360.adapters.clock import FixedClock
 from customer360.adapters.llm import (
     DATA_END,
     DATA_START,
-    LlmMessage,
     LlmRefused,
     LlmRequest,
     ParsedReply,
     Refusal,
     SchemaFailure,
     SchemaInvalidAfterRepair,
-    StructuredLlmClient,
     TransportExhausted,
     TransportFailure,
     TransportOutcome,
 )
-from customer360.adapters.redaction import Redactor
 from customer360.domain.result import Err, Ok
-from customer360.domain.span import Span, new_trace_id
+from customer360.domain.span import new_trace_id
 from customer360.domain.vocabulary import LlmPurpose, SpanKind
-
-STEP_TIME = datetime.fromisoformat("2026-12-03T14:12:00+09:00")
-MODELS = {purpose: f"model-for-{purpose.value}" for purpose in LlmPurpose}
 
 
 class Intent(BaseModel):
     intent: str
-
-
-class ScriptedTransport:
-    def __init__(self, outcomes: Sequence[TransportOutcome[Intent]]) -> None:
-        self._outcomes = list(outcomes)
-        self.calls: list[tuple[str, tuple[LlmMessage, ...]]] = []
-
-    async def call[ValueType: BaseModel](
-        self, *, model: str, messages: tuple[LlmMessage, ...], output_type: type[ValueType]
-    ) -> TransportOutcome[ValueType]:
-        self.calls.append((model, messages))
-        return cast("TransportOutcome[ValueType]", self._outcomes.pop(0))
-
-
-class RecordingSink:
-    def __init__(self) -> None:
-        self.spans: list[Span] = []
-
-    def write(self, span: Span) -> None:
-        self.spans.append(span)
-
-
-class RecordingSleep:
-    def __init__(self) -> None:
-        self.delays: list[float] = []
-
-    async def __call__(self, seconds: float) -> None:
-        self.delays.append(seconds)
-
-
-def make_client(
-    outcomes: Sequence[TransportOutcome[Intent]],
-) -> tuple[StructuredLlmClient, ScriptedTransport, RecordingSink, RecordingSleep]:
-    transport, sink, sleep = ScriptedTransport(outcomes), RecordingSink(), RecordingSleep()
-    client = StructuredLlmClient(
-        transport=transport,
-        models=MODELS,
-        trace_sink=sink,
-        clock=FixedClock(STEP_TIME),
-        sleep=sleep,
-        redactor=Redactor(hash_key="test-hash-key", secret_values=()),
-    )
-    return client, transport, sink, sleep
 
 
 def make_request(

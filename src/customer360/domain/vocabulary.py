@@ -123,6 +123,28 @@ class SpanKind(StrEnum):
     LLM_PARSE = "llm_parse"
 
 
+class FulfilmentState(StrEnum):
+    DELIVERED = "DELIVERED"
+    DISPATCHED = "DISPATCHED"
+
+
+class TimeUnit(StrEnum):
+    DAY = "day"
+    WEEK = "week"
+    MONTH = "month"
+    YEAR = "year"
+
+
+class TimeDirection(StrEnum):
+    AGO = "ago"
+    FROM_NOW = "from_now"
+
+
+class TimeReferenceKind(StrEnum):
+    RELATIVE_OFFSET = "relative_offset"
+    NAMED_PAST_MONTH = "named_past_month"
+
+
 class RecordType(StrEnum):
     CUSTOMER_PROFILE = "customer_profile"
     ORDER = "order"
