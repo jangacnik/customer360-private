@@ -2,7 +2,8 @@
 
 from datetime import date, datetime
 
-from customer360.domain.vocabulary import EdgeRelation
+from customer360.datapoints.edges import EDGE_SPECS
+from customer360.domain.vocabulary import EdgeRelation, NodeType
 from customer360.retrieval.snapshot import CustomerSnapshot, build_snapshot
 
 CUSTOMER_ID = "CUST-A"
@@ -59,7 +60,10 @@ def test_edges_are_read_in_both_directions_from_the_stored_direction() -> None:
         "ORD-1"
     ]
     assert snapshot.outgoing("ORD-2", EdgeRelation.REPLACED_BY) == ()
-    assert [node.business_id for node in snapshot.nodes_of_type("Order")] == ["ORD-1", "ORD-2"]
+    assert [node.business_id for node in snapshot.nodes_of_type(NodeType.ORDER)] == [
+        "ORD-1",
+        "ORD-2",
+    ]
 
 
 def test_typed_accessors_read_values_whatever_the_stored_form() -> None:
@@ -82,3 +86,20 @@ def test_a_missing_or_null_value_is_none_and_a_missing_flag_is_false() -> None:
     assert order.moment("observed_at") is None
     assert order.day("lasik_planned_on") is None
     assert order.flag("return_approved") is False
+
+
+def test_the_node_type_enum_names_exactly_the_datapoint_classes() -> None:
+    """The stored type is the class name, so the enum and the classes must not drift apart."""
+    class_names = {
+        spec_type.__name__
+        for spec in EDGE_SPECS
+        for spec_type in (spec.source_type, spec.target_type)
+    }
+    assert {node_type.value for node_type in NodeType} == class_names
+
+
+def test_a_restricted_snapshot_keeps_the_visited_nodes_and_their_edges() -> None:
+    """A claim never mentions a node that the query did not visit."""
+    restricted = make_snapshot().restrict({"ORD-1", "ORD-2"})
+    assert set(restricted.nodes) == {"ORD-1", "ORD-2"}
+    assert [(edge.source_id, edge.target_id) for edge in restricted.edges] == [("ORD-1", "ORD-2")]

@@ -165,6 +165,39 @@ class RecordType(StrEnum):
     SUBSCRIPTION_STATUS_EVENT = "subscription_status_event"
 
 
+class ReturnState(StrEnum):
+    NONE = "NONE"
+    RETURN_APPROVED = "RETURN_APPROVED"
+    RETURN_RECEIVED = "RETURN_RECEIVED"
+
+
+class RefundState(StrEnum):
+    NONE = "NONE"
+    REFUNDED = "REFUNDED"
+
+
+class CancellationReason(StrEnum):
+    PLANNED_LASIK = "PLANNED_LASIK"
+
+
+class NodeType(StrEnum):
+    """The class names of our DataPoints. Cognee stores this name in the property `type`."""
+
+    CUSTOMER = "Customer"
+    FAMILY_MEMBER = "FamilyMember"
+    RETAIL_STORE = "RetailStore"
+    PRODUCT_SKU = "ProductSku"
+    ORDER = "Order"
+    TICKET = "Ticket"
+    SERVICE_VISIT = "ServiceVisit"
+    SUBSCRIPTION = "Subscription"
+    MEMBERSHIP = "Membership"
+    OPTICAL_PROFILE = "OpticalProfile"
+    REFUND_EVENT = "RefundEvent"
+    SUBSCRIPTION_STATUS_EVENT = "SubscriptionStatusEvent"
+    CUSTOMER_TRAIT = "CustomerTrait"
+
+
 class EdgeRelation(StrEnum):
     PLACED = "PLACED"
     PURCHASED_AT = "PURCHASED_AT"

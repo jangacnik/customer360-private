@@ -4,23 +4,20 @@ Cognee can add its own nodes and edges, for example after improve(). They have n
 no known type or relation, so the snapshot drops them. A claim reads only our types.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import date, datetime
 
-from customer360.datapoints.edges import EDGE_SPECS
 from customer360.domain.contract.base import ContractModel
 from customer360.domain.japan_time import as_japan_time
-from customer360.domain.vocabulary import EdgeRelation
+from customer360.domain.vocabulary import EdgeRelation, NodeType
 
-OUR_NODE_TYPES = frozenset(
-    spec_type.__name__ for spec in EDGE_SPECS for spec_type in (spec.source_type, spec.target_type)
-)
+NODE_TYPE_BY_NAME = {node_type.value: node_type for node_type in NodeType}
 RELATION_BY_NAME = {relation.value: relation for relation in EdgeRelation}
 
 
 class NodeView(ContractModel):
     business_id: str
-    node_type: str
+    node_type: NodeType
     properties: Mapping[str, object]
 
     def text(self, name: str) -> str | None:
@@ -33,9 +30,9 @@ class NodeView(ContractModel):
 
     def number(self, name: str) -> float | None:
         value = self.properties.get(name)
-        return (
-            float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
-        )
+        if isinstance(value, bool):
+            return None
+        return float(value) if isinstance(value, int | float) else None
 
     def flag(self, name: str) -> bool:
         return self.properties.get(name) is True
@@ -84,9 +81,22 @@ class CustomerSnapshot(ContractModel):
             if edge.target_id == business_id and edge.relation == relation
         )
 
-    def nodes_of_type(self, node_type: str) -> tuple[NodeView, ...]:
+    def nodes_of_type(self, node_type: NodeType) -> tuple[NodeView, ...]:
         return tuple(
             node for _business_id, node in sorted(self.nodes.items()) if node.node_type == node_type
+        )
+
+    def restrict(self, business_ids: Collection[str]) -> CustomerSnapshot:
+        """The part of the graph that was visited: those nodes and the edges between them."""
+        kept = set(business_ids)
+        return CustomerSnapshot(
+            customer_id=self.customer_id,
+            nodes={
+                business_id: node for business_id, node in self.nodes.items() if business_id in kept
+            },
+            edges=tuple(
+                edge for edge in self.edges if edge.source_id in kept and edge.target_id in kept
+            ),
         )
 
 
@@ -98,11 +108,11 @@ def build_snapshot(
     nodes = {
         business_id: NodeView(
             business_id=business_id,
-            node_type=str(properties["type"]),
+            node_type=NODE_TYPE_BY_NAME[str(properties["type"])],
             properties=properties,
         )
         for business_id, properties in stored_nodes.items()
-        if str(properties.get("type")) in OUR_NODE_TYPES
+        if str(properties.get("type")) in NODE_TYPE_BY_NAME
     }
     edges = tuple(
         EdgeView(source_id=source, relation=RELATION_BY_NAME[relation], target_id=target)
