@@ -11,6 +11,7 @@ from cognee.infrastructure.engine import Edge
 from pydantic import Field
 
 from customer360.datapoints.base import CustomerScopedDataPoint
+from customer360.domain.vocabulary import SubscriptionStatus
 
 if TYPE_CHECKING:
     from customer360.datapoints.entities import Order
@@ -21,8 +22,9 @@ class LifecycleEvent(CustomerScopedDataPoint):
 
 
 class RefundEvent(LifecycleEvent):
+    amount_jpy: int | None = None
     refund_charged_against: list[tuple[Edge, Order]] = Field(default_factory=list)
 
 
 class SubscriptionStatusEvent(LifecycleEvent):
-    pass
+    new_status: SubscriptionStatus | None = None

@@ -6,7 +6,7 @@ from pydantic import StringConstraints
 
 from customer360.domain.contract.base import ContractModel
 from customer360.domain.time_reference import TimeReference
-from customer360.domain.vocabulary import FulfilmentState
+from customer360.domain.vocabulary import FulfilmentState, SubscriptionStatus
 
 type LanguageCode = Annotated[str, StringConstraints(pattern=r"^[a-z]{2}$")]
 
@@ -15,6 +15,7 @@ class ReadFacts(ContractModel):
     """Every field is optional: null or false means that the text does not say it."""
 
     fulfilment_state: FulfilmentState | None = None
+    subscription_status: SubscriptionStatus | None = None
     amount_jpy: int | None = None
     pd_mm: float | None = None
     return_approved: bool = False

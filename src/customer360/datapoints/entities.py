@@ -5,13 +5,15 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 from cognee.infrastructure.engine import Edge
 from pydantic import Field
 
 from customer360.datapoints.base import CustomerScopedDataPoint
 from customer360.datapoints.events import RefundEvent, SubscriptionStatusEvent
 from customer360.datapoints.trait import CustomerTrait
-from customer360.domain.vocabulary import LensType
+from customer360.domain.vocabulary import FulfilmentState, LensType
 
 
 class RetailStore(CustomerScopedDataPoint):
@@ -30,16 +32,23 @@ class ProductSku(CustomerScopedDataPoint):
 
 
 class FamilyMember(CustomerScopedDataPoint):
-    name: str
-    relation: str
+    name: str | None = None
+    relation: str | None = None
 
 
 class Ticket(CustomerScopedDataPoint):
+    language: str | None = None
+    return_approved: bool = False
+    cancellation_requested: bool = False
+    lasik_planned_on: date | None = None
     resolved_by: list[tuple[Edge, Order]] = Field(default_factory=list)
 
 
 class Order(CustomerScopedDataPoint):
     channel: str | None = None
+    amount_jpy: int | None = None
+    fulfilment_state: FulfilmentState | None = None
+    benefit_type: str | None = None
     purchased_at: list[tuple[Edge, RetailStore]] = Field(default_factory=list)
     reported_in: list[tuple[Edge, Ticket]] = Field(default_factory=list)
     replaced_by: list[tuple[Edge, Order]] = Field(default_factory=list)
@@ -68,6 +77,7 @@ class ServiceVisit(CustomerScopedDataPoint):
 
 
 class OpticalProfile(CustomerScopedDataPoint):
+    pd_mm: float | None = None
     superseded_by: list[tuple[Edge, OpticalProfile]] = Field(default_factory=list)
     verified_by: list[tuple[Edge, ServiceVisit]] = Field(default_factory=list)
 

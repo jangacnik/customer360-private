@@ -128,6 +128,11 @@ class FulfilmentState(StrEnum):
     DISPATCHED = "DISPATCHED"
 
 
+class SubscriptionStatus(StrEnum):
+    ACTIVE = "ACTIVE"
+    CANCELLED = "CANCELLED"
+
+
 class TimeUnit(StrEnum):
     DAY = "day"
     WEEK = "week"
