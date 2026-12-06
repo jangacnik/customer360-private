@@ -4,6 +4,8 @@ The catalog is the only source of product facts. A fact that it does not hold is
 is never filled from memory. Only the traits that the customer reported take part.
 """
 
+import re
+import unicodedata
 from collections.abc import Sequence
 
 from pydantic import JsonValue
@@ -46,12 +48,16 @@ def find_reported_trait(traits: Sequence[TraitRecord], trait_key: TraitKey) -> T
 
 
 def read_text(value: JsonValue | None) -> str:
-    """A value field is a text, or a list of items. Both read as one lower case text."""
+    """A value field is a text, or a list of items. Both read as one lower case text without
+    spaces and hidden characters, because the live model sometimes breaks a word."""
     if isinstance(value, str):
-        return value.lower()
-    if isinstance(value, list):
-        return " ".join(item.lower() for item in value if isinstance(item, str))
-    return ""
+        text = value
+    elif isinstance(value, list):
+        text = " ".join(item for item in value if isinstance(item, str))
+    else:
+        return ""
+    visible = "".join(character for character in text if unicodedata.category(character) != "Cf")
+    return re.sub(r"\s+", "", visible).lower()
 
 
 def match_sku_against_traits(entry: CatalogEntry, traits: Sequence[TraitRecord]) -> SkuMatch:

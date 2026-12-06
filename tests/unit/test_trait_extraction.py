@@ -238,3 +238,27 @@ async def test_the_instructions_name_the_value_fields_of_the_frame_preference() 
     )
     [(_, messages)] = transport.calls
     assert "material, weight and bridge" in messages[0].content
+
+
+async def test_hidden_format_characters_in_a_value_are_removed() -> None:
+    """The live model sometimes writes zero-width characters inside a word. They are noise."""
+    hidden = chr(0x200B)
+    answer = ExtractedTraits(
+        traits=(
+            extracted(
+                TraitKey.FRAME_PREFERENCE,
+                2,
+                (
+                    ExtractedValueField(
+                        name="material", text=f"ul{hidden}{hidden}tem resin", items=()
+                    ),
+                    ExtractedValueField(
+                        name="bridge", text=None, items=(f"key{hidden}hole", "saddle")
+                    ),
+                ),
+            ),
+        )
+    )
+    trait = trait_of(await run_extraction(answer), TraitKey.FRAME_PREFERENCE)
+    assert trait.value["material"] == "ultem resin"
+    assert trait.value["bridge"] == ["keyhole", "saddle"]

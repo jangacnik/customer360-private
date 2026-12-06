@@ -197,3 +197,13 @@ def test_a_preference_value_given_as_a_list_is_read_like_a_text() -> None:
     match = match_sku_against_traits(CATALOG["AU2090T-1A"], (as_lists,))
     assert {kind.value for kind in match.matches} == {"lightweight", "resin"}
     assert "ultem_material" in {attribute.value for attribute in match.unverified}
+
+
+def test_a_word_that_the_model_broke_with_a_space_still_matches() -> None:
+    """The live model sometimes writes 'ul tem resin'. The keywords are compared without spaces."""
+    frame = next(trait for trait in TRAITS if trait.trait_key == "frame_preference")
+    for broken_material in ("ul tem resin", f"ul{chr(0x200B)}tem resin", "ULTEM Resin"):
+        broken = frame.model_copy(update={"value": {**frame.value, "material": broken_material}})
+        match = match_sku_against_traits(CATALOG["AU2090T-1A"], (broken,))
+        assert "ultem_material" in {attribute.value for attribute in match.unverified}
+        assert "resin" in {kind.value for kind in match.matches}
