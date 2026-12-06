@@ -123,6 +123,17 @@ class SpanKind(StrEnum):
     LLM_PARSE = "llm_parse"
 
 
+class RecordType(StrEnum):
+    CUSTOMER_PROFILE = "customer_profile"
+    ORDER = "order"
+    STORE_PURCHASE = "store_purchase"
+    SYSTEM_EVENT = "system_event"
+    CHAT_TRANSCRIPT = "chat_transcript"
+    SERVICE_LOG = "service_log"
+    REFUND_EVENT = "refund_event"
+    SUBSCRIPTION_STATUS_EVENT = "subscription_status_event"
+
+
 class EdgeRelation(StrEnum):
     PLACED = "PLACED"
     PURCHASED_AT = "PURCHASED_AT"

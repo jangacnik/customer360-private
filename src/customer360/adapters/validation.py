@@ -1,0 +1,28 @@
+"""The one place that turns a Pydantic validation exception into an Err."""
+
+from pydantic import TypeAdapter, ValidationError
+
+from customer360.domain.contract.base import ContractModel
+from customer360.domain.result import Err, Ok, Result
+
+
+class ValidationProblems(ContractModel):
+    """Field paths and error types only. Never the input values."""
+
+    summary: str
+
+
+def summarize_validation_error(error: ValidationError) -> str:
+    return "; ".join(
+        f"{'.'.join(str(part) for part in detail['loc'])}: {detail['type']}"
+        for detail in error.errors(include_input=False, include_url=False)
+    )
+
+
+def validate_data[ValidatedType](
+    adapter: TypeAdapter[ValidatedType], data: object
+) -> Result[ValidatedType, ValidationProblems]:
+    try:
+        return Ok(value=adapter.validate_python(data))
+    except ValidationError as error:
+        return Err(error=ValidationProblems(summary=summarize_validation_error(error)))

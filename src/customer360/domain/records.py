@@ -1,0 +1,121 @@
+"""Typed records of events.json (brief 7). Contact data arrives here already tokenized."""
+
+import re
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from customer360.domain.vocabulary import RecordType
+
+DATE_ONLY_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
+JST_MIDNIGHT_SUFFIX = "T00:00:00+09:00"
+
+
+class SourceRecordBase(BaseModel):
+    """Unknown keys are ignored, so a stray key can never carry text into storage."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    id: str
+    customer_id: str
+    observed_at: datetime = Field(validation_alias="date")
+
+    @field_validator("observed_at", mode="before")
+    @classmethod
+    def read_date_only_value_as_jst_midnight(cls, value: object) -> object:
+        """Brief 7: a date-only value is a JST calendar date."""
+        match value:
+            case str() if DATE_ONLY_PATTERN.fullmatch(value):
+                return f"{value}{JST_MIDNIGHT_SUFFIX}"
+            case _:
+                return value
+
+
+class CustomerProfileRecord(SourceRecordBase):
+    record_type: Literal[RecordType.CUSTOMER_PROFILE] = Field(validation_alias="type")
+    name: str
+    city: str
+    occupation: str
+    phone_token: str = Field(validation_alias="phone")
+    email_token: str = Field(validation_alias="email")
+
+
+class OrderRecord(SourceRecordBase):
+    record_type: Literal[RecordType.ORDER] = Field(validation_alias="type")
+    details: str
+    channel: str | None = None
+    subscription_id: str | None = None
+    membership_id: str | None = None
+    beneficiary_id: str | None = None
+    beneficiary_name: str | None = None
+    beneficiary_relation: str | None = None
+    benefit_type: str | None = None
+
+
+class StorePurchaseRecord(SourceRecordBase):
+    record_type: Literal[RecordType.STORE_PURCHASE] = Field(validation_alias="type")
+    details: str
+    location: str | None = None
+    optical_profile_id: str | None = None
+
+
+class SystemEventRecord(SourceRecordBase):
+    record_type: Literal[RecordType.SYSTEM_EVENT] = Field(validation_alias="type")
+    details: str
+    replaces_order_id: str | None = None
+    ticket_id: str | None = None
+    subscription_id: str | None = None
+    membership_id: str | None = None
+    beneficiary_id: str | None = None
+    benefit_type: str | None = None
+
+
+class ChatTranscriptRecord(SourceRecordBase):
+    record_type: Literal[RecordType.CHAT_TRANSCRIPT] = Field(validation_alias="type")
+    log: str
+    order_id: str | None = None
+    subscription_id: str | None = None
+    membership_id: str | None = None
+    beneficiary_id: str | None = None
+    beneficiary_name: str | None = None
+    beneficiary_relation: str | None = None
+
+
+class ServiceLogRecord(SourceRecordBase):
+    record_type: Literal[RecordType.SERVICE_LOG] = Field(validation_alias="type")
+    details: str
+    location: str | None = None
+    order_id: str | None = None
+    ticket_id: str | None = None
+    supersedes_optical_profile_id: str | None = None
+    new_optical_profile_id: str | None = None
+    session_id: str | None = None
+    sku: str | None = None
+
+
+class RefundEventRecord(SourceRecordBase):
+    record_type: Literal[RecordType.REFUND_EVENT] = Field(validation_alias="type")
+    details: str
+    return_ticket_id: str
+    original_payment_order_id: str
+
+
+class SubscriptionStatusEventRecord(SourceRecordBase):
+    record_type: Literal[RecordType.SUBSCRIPTION_STATUS_EVENT] = Field(validation_alias="type")
+    details: str
+    subscription_id: str
+    ticket_id: str
+
+
+type SourceRecord = Annotated[
+    CustomerProfileRecord
+    | OrderRecord
+    | StorePurchaseRecord
+    | SystemEventRecord
+    | ChatTranscriptRecord
+    | ServiceLogRecord
+    | RefundEventRecord
+    | SubscriptionStatusEventRecord,
+    Field(discriminator="record_type"),
+]
