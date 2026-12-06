@@ -124,10 +124,10 @@ def test_a_link_to_a_record_that_is_not_there_is_skipped_and_reported() -> None:
 def test_every_node_belongs_to_the_customer_and_keeps_the_time_of_its_record() -> None:
     """DESIGN.md section 2: customer_id, observed_at from the record, recorded_at from the clock."""
     nodes = node_by_business_id(build_graph())
-    assert all(node.customer_id == CUSTOMER_ID for node in nodes.values())  # type: ignore[attr-defined]
+    assert all(node.customer_id == CUSTOMER_ID for node in nodes.values())
     order = nodes["ORD-5001"]
-    assert order.observed_at == datetime.fromisoformat("2024-03-10T00:00:00+09:00")  # type: ignore[attr-defined]
-    assert order.recorded_at == RECORDED_AT  # type: ignore[attr-defined]
+    assert order.observed_at == datetime.fromisoformat("2024-03-10T00:00:00+09:00")
+    assert order.recorded_at == RECORDED_AT
 
 
 def test_a_sku_takes_its_facts_from_the_catalog_and_leaves_the_rest_unverified() -> None:
@@ -155,3 +155,15 @@ def test_one_business_id_used_for_two_node_types_is_an_error() -> None:
     clash = {**EVENTS["step_1"][1], "id": "TCK-771"}
     outcome = map_records_to_graph([*STEP_ONE, *ingest([clash])], RESOLUTIONS, CATALOG)
     assert outcome == Err(error=ConflictingNodeType(business_id="TCK-771"))
+
+
+def test_a_refund_links_to_the_order_of_a_return_chat_that_names_its_order() -> None:
+    """Brief 7.2: the returned order comes from the return ticket, also with an order ID."""
+    raw_records = [
+        {**raw, "order_id": "ORD-5002"} if raw["id"] == "RTN-101" else raw
+        for raw in EVENTS["step_1"][:21]
+    ]
+    edges = extract_edges(build_graph(ingest(raw_records), {"TCK-902": "ORD-5003"}))
+    assert ("ORD-5002", "RETURN_INITIATED", "RTN-101") in edges
+    assert ("ORD-5002", "REFUNDED_BY", "RFD-882") in edges
+    assert ("ORD-5001", "REFUNDED_BY", "RFD-882") not in edges

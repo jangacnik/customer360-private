@@ -2,7 +2,7 @@
 
 import calendar
 from datetime import date, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Literal, assert_never
 
 from pydantic import Field, NonNegativeInt
 
@@ -56,6 +56,8 @@ def resolve_relative_offset(offset: RelativeOffset, anchor_date: date) -> date:
             return shift_months(anchor_date, sign * offset.quantity)
         case TimeUnit.YEAR:
             return shift_months(anchor_date, sign * offset.quantity * MONTHS_PER_YEAR)
+        case _:
+            assert_never(offset.unit)
 
 
 def resolve_named_past_month(named_month: NamedPastMonth, anchor_date: date) -> DateRange:
@@ -74,3 +76,5 @@ def resolve_time_reference(reference: TimeReference, anchor_date: date) -> DateR
             return DateRange(start=resolved, end=resolved)
         case NamedPastMonth():
             return resolve_named_past_month(reference, anchor_date)
+        case _:
+            assert_never(reference)

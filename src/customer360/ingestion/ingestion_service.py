@@ -7,7 +7,7 @@ business ID, and the event reader remembers its facts.
 
 import time
 from collections.abc import Mapping, Sequence
-from typing import Protocol
+from typing import Protocol, assert_never
 
 from customer360.adapters.clock import Clock
 from customer360.adapters.llm import LlmError
@@ -15,7 +15,17 @@ from customer360.adapters.redaction import Redactor
 from customer360.datapoints.base import CustomerScopedDataPoint
 from customer360.domain.catalog import CatalogEntry
 from customer360.domain.contract.base import ContractModel
-from customer360.domain.records import ChatTranscriptRecord, SourceRecord
+from customer360.domain.records import (
+    ChatTranscriptRecord,
+    CustomerProfileRecord,
+    OrderRecord,
+    RefundEventRecord,
+    ServiceLogRecord,
+    SourceRecord,
+    StorePurchaseRecord,
+    SubscriptionStatusEventRecord,
+    SystemEventRecord,
+)
 from customer360.domain.result import Err, Ok, Result
 from customer360.domain.span import Span, SpanAttributeValue, SpanSink, new_span_id, new_trace_id
 from customer360.domain.vocabulary import SpanKind
@@ -65,8 +75,18 @@ def find_chat_to_resolve(record: SourceRecord) -> ChatTranscriptRecord | None:
                 )
             )
             return None if has_foreign_key else record
-        case _:
+        case (
+            CustomerProfileRecord()
+            | OrderRecord()
+            | StorePurchaseRecord()
+            | SystemEventRecord()
+            | ServiceLogRecord()
+            | RefundEventRecord()
+            | SubscriptionStatusEventRecord()
+        ):
             return None
+        case _:
+            assert_never(record)
 
 
 class IngestionService:
@@ -111,8 +131,8 @@ class IngestionService:
         recorded_at = previous.recorded_at if previous is not None else self._clock.now()
         ingested_record = IngestedRecord(record=record, facts=facts, recorded_at=recorded_at)
         records = {**known_records, record.id: ingested_record}
-        resolutions = dict(self._resolutions_by_customer.get(customer_id, {}))
-        resolution_attributes = self._resolve_chat(ingested_record, records, resolutions)
+        new_resolutions, resolution_attributes = self._resolve_chat(ingested_record, records)
+        resolutions = {**self._resolutions_by_customer.get(customer_id, {}), **new_resolutions}
         match map_records_to_graph(list(records.values()), resolutions, self._catalog):
             case Err(error=mapping_error):
                 return Err(error=mapping_error)
@@ -150,12 +170,11 @@ class IngestionService:
         self,
         ingested_record: IngestedRecord,
         records: Mapping[str, IngestedRecord],
-        resolutions: dict[str, str],
-    ) -> Mapping[str, SpanAttributeValue]:
-        """Link a chat without a foreign key to an order. Returns how, for the span."""
+    ) -> tuple[Mapping[str, str], Mapping[str, SpanAttributeValue]]:
+        """Link a chat without a foreign key to an order. Returns the link and how, for the span."""
         chat = find_chat_to_resolve(ingested_record.record)
         if chat is None:
-            return {}
+            return {}, {}
         candidates = [
             candidate
             for item in records.values()
@@ -164,7 +183,9 @@ class IngestionService:
         outcome = resolve_order_reference(chat, ingested_record.facts, candidates)
         match outcome:
             case Resolved(order_id=order_id):
-                resolutions[chat.id] = order_id
+                resolution: Mapping[str, str] = {chat.id: order_id}
             case Unresolved():
-                pass
-        return describe_resolution(chat.id, outcome)
+                resolution = {}
+            case _:
+                assert_never(outcome)
+        return resolution, describe_resolution(chat.id, outcome)

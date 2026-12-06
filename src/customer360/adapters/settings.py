@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 
+from customer360.adapters.redaction import MINIMUM_SECRET_LENGTH
 from customer360.domain.contract.base import ContractModel
 from customer360.domain.result import Err, Ok, Result
 from customer360.domain.vocabulary import LlmPurpose
@@ -17,7 +18,6 @@ MODEL_NAME_BY_PURPOSE: Mapping[LlmPurpose, str] = {
     LlmPurpose.GUARD: "MODEL_GUARD",
 }
 SECRET_NAME_SUFFIXES = ("_API_KEY", "_SECRET", "_TOKEN")
-MINIMUM_SECRET_LENGTH = 8
 
 
 class Settings(ContractModel):

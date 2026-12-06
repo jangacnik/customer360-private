@@ -6,10 +6,10 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 
-from cognee.infrastructure.engine import DataPoint
 from cognee.modules.graph.utils.get_graph_from_model import get_graph_from_model
 
 from customer360.adapters.redaction import Redactor
+from customer360.datapoints.base import CustomerScopedDataPoint
 from customer360.domain.catalog import CatalogEntry
 from customer360.domain.read_facts import ReadFacts
 from customer360.domain.records import SourceRecord
@@ -140,18 +140,17 @@ def build_graph(
             raise AssertionError(error)
 
 
-def node_by_business_id(graph: GraphBuild) -> dict[str, DataPoint]:
-    return {str(node.business_id): node for node in graph.nodes}  # type: ignore[attr-defined]
+def node_by_business_id(graph: GraphBuild) -> dict[str, CustomerScopedDataPoint]:
+    return {node.business_id: node for node in graph.nodes}
 
 
 def extract_edges(graph: GraphBuild) -> set[tuple[str, str, str]]:
     added_nodes: dict[str, bool] = {}
     added_edges: dict[str, bool] = {}
-    business_id_by_node_id: dict[str, str] = {}
+    business_id_by_node_id = {str(node.id): node.business_id for node in graph.nodes}
     all_edges: list[tuple[str, str, str, dict[str, object]]] = []
     for root in graph.nodes:
-        nodes, edges = asyncio.run(get_graph_from_model(root, added_nodes, added_edges))
-        business_id_by_node_id.update({str(node.id): str(node.business_id) for node in nodes})  # type: ignore[attr-defined]
+        _nodes, edges = asyncio.run(get_graph_from_model(root, added_nodes, added_edges))
         all_edges.extend(edges)
     return {
         (business_id_by_node_id[str(source)], relation, business_id_by_node_id[str(target)])
@@ -159,7 +158,7 @@ def extract_edges(graph: GraphBuild) -> set[tuple[str, str, str]]:
     }
 
 
-def typed_node[NodeType: DataPoint](
+def typed_node[NodeType: CustomerScopedDataPoint](
     graph: GraphBuild, business_id: str, node_type: type[NodeType]
 ) -> NodeType:
     node = node_by_business_id(graph)[business_id]

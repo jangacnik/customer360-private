@@ -195,6 +195,8 @@ def describe_resolution(
             resolved_order_id = outcome.order_id
         case Unresolved():
             resolved_order_id = ""
+        case _:
+            assert_never(outcome)
     return {
         "method": "scored_candidates",
         "record_id": record_id,

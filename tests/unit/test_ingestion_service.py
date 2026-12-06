@@ -4,11 +4,6 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import cast
 
-from customer360.ingestion.ingestion_service import (
-    CustomerMismatch,
-    IngestionService,
-    IngestSummary,
-)
 from pydantic import BaseModel
 from support_llm import make_client_with_transport
 
@@ -33,6 +28,11 @@ from customer360.domain.vocabulary import (
     TimeUnit,
 )
 from customer360.ingestion.event_reading import EventReader
+from customer360.ingestion.ingestion_service import (
+    CustomerMismatch,
+    IngestionService,
+    IngestSummary,
+)
 from customer360.ingestion.record_parsing import UnknownRecordType
 from support_graph import CATALOG, CUSTOMER_ID, EVENTS, RECORDED_AT
 
@@ -166,7 +166,7 @@ async def test_the_refund_links_to_the_returned_order_through_the_resolved_ticke
     _, last_nodes = store.calls[-1]
     order = next(node for node in last_nodes if node.business_id == "ORD-5002")
     assert isinstance(order, Order)
-    assert [target.business_id for _, target in order.refunded_by] == ["RFD-882"]  # type: ignore[attr-defined]
+    assert [target.business_id for _, target in order.refunded_by] == ["RFD-882"]
 
 
 async def test_a_re_ingest_asks_the_llm_nothing_and_gives_the_same_nodes() -> None:

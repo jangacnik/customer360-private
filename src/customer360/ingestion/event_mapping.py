@@ -127,7 +127,7 @@ def make_link(relation: EdgeRelation, source_id: str, target_id: str) -> LinkDra
     return LinkDraft(relation=relation, source_id=source_id, target_id=target_id)
 
 
-def catalog_attributes(entry: CatalogEntry | None) -> dict[str, object]:
+def catalog_attributes(entry: CatalogEntry | None) -> Mapping[str, object]:
     return {} if entry is None else entry.model_dump(exclude={"sku"})
 
 
@@ -237,7 +237,7 @@ def contribute_store_purchase(
         amount_jpy=facts.amount_jpy,
         fulfilment_state=facts.fulfilment_state,
     )
-    result = Contribution(
+    purchase_contribution = Contribution(
         nodes=(order,), links=(make_link(EdgeRelation.PLACED, record.customer_id, record.id),)
     )
     if record.location is not None:
@@ -245,7 +245,7 @@ def contribute_store_purchase(
             nodes=(make_node(RetailStore, record.location, ingested),),
             links=(make_link(EdgeRelation.PURCHASED_AT, record.id, record.location),),
         )
-        result = combine(result, store)
+        purchase_contribution = combine(purchase_contribution, store)
     if record.optical_profile_id is not None:
         profile = Contribution(
             nodes=(
@@ -253,8 +253,8 @@ def contribute_store_purchase(
             ),
             links=(make_link(EdgeRelation.USES_PROFILE, record.id, record.optical_profile_id),),
         )
-        result = combine(result, profile)
-    return result
+        purchase_contribution = combine(purchase_contribution, profile)
+    return purchase_contribution
 
 
 def contribute_system_event(ingested: IngestedRecord, record: SystemEventRecord) -> Contribution:
@@ -295,7 +295,7 @@ def contribute_system_event(ingested: IngestedRecord, record: SystemEventRecord)
 
 
 def contribute_chat(
-    ingested: IngestedRecord, record: ChatTranscriptRecord, resolutions: Mapping[str, str]
+    ingested: IngestedRecord, record: ChatTranscriptRecord, order_by_chat_id: Mapping[str, str]
 ) -> Contribution:
     facts = ingested.facts
     ticket = make_node(
@@ -308,7 +308,7 @@ def contribute_chat(
         lasik_planned_on=lasik_planned_on(facts, record.observed_at),
     )
     links: list[LinkDraft] = []
-    order_id = record.order_id if record.order_id is not None else resolutions.get(record.id)
+    order_id = order_by_chat_id.get(record.id)
     if order_id is not None:
         relation = (
             EdgeRelation.RETURN_INITIATED if facts.return_approved else EdgeRelation.REPORTED_IN
@@ -367,10 +367,12 @@ def contribute_service_log(
 
 
 def contribute_refund(
-    ingested: IngestedRecord, record: RefundEventRecord, resolutions: Mapping[str, str]
+    ingested: IngestedRecord, record: RefundEventRecord, order_by_chat_id: Mapping[str, str]
 ) -> Contribution:
-    """The returned order comes from the resolved return ticket. If there is none, use the payer."""
-    returned_order_id = resolutions.get(record.return_ticket_id, record.original_payment_order_id)
+    """The returned order comes from the return ticket. If there is none, use the payer."""
+    returned_order_id = order_by_chat_id.get(
+        record.return_ticket_id, record.original_payment_order_id
+    )
     refund = make_node(RefundEvent, record.id, ingested, amount_jpy=ingested.facts.amount_jpy)
     links = (
         make_link(EdgeRelation.REFUND_CHARGED_AGAINST, record.id, record.original_payment_order_id),
@@ -395,7 +397,9 @@ def contribute_status_event(
 
 
 def contribute(
-    ingested: IngestedRecord, resolutions: Mapping[str, str], catalog: Mapping[str, CatalogEntry]
+    ingested: IngestedRecord,
+    order_by_chat_id: Mapping[str, str],
+    catalog: Mapping[str, CatalogEntry],
 ) -> Contribution:
     record = ingested.record
     match record:
@@ -408,20 +412,34 @@ def contribute(
         case SystemEventRecord():
             return contribute_system_event(ingested, record)
         case ChatTranscriptRecord():
-            return contribute_chat(ingested, record, resolutions)
+            return contribute_chat(ingested, record, order_by_chat_id)
         case ServiceLogRecord():
             return contribute_service_log(ingested, record, catalog)
         case RefundEventRecord():
-            return contribute_refund(ingested, record, resolutions)
+            return contribute_refund(ingested, record, order_by_chat_id)
         case SubscriptionStatusEventRecord():
             return contribute_status_event(ingested, record)
         case _:
             assert_never(record)
 
 
+def find_orders_of_chats(
+    ingested: Sequence[IngestedRecord], resolutions: Mapping[str, str]
+) -> Mapping[str, str]:
+    """The order of a chat: the one that it names, else the one that its text resolved to."""
+    order_by_chat_id = dict(resolutions)
+    for item in ingested:
+        match item.record:
+            case ChatTranscriptRecord(order_id=str() as order_id):
+                order_by_chat_id[item.record.id] = order_id
+            case _:
+                pass
+    return order_by_chat_id
+
+
 def merge_node_drafts(
     drafts: Iterable[NodeDraft],
-) -> Result[dict[str, NodeDraft], ConflictingNodeType]:
+) -> Result[Mapping[str, NodeDraft], ConflictingNodeType]:
     """Several records can mention one node. The earliest times win; a known value beats None."""
     merged: dict[str, NodeDraft] = {}
     for draft in drafts:
@@ -463,7 +481,7 @@ def instantiate_node(
 
 def instantiate_nodes(
     drafts: Mapping[str, NodeDraft], customer_id: str
-) -> Result[dict[str, CustomerScopedDataPoint], InvalidNode]:
+) -> Result[Mapping[str, CustomerScopedDataPoint], InvalidNode]:
     nodes: dict[str, CustomerScopedDataPoint] = {}
     for business_id in sorted(drafts):
         match instantiate_node(drafts[business_id], customer_id):
@@ -512,7 +530,8 @@ def map_records_to_graph(
     if len(customer_ids) > 1:
         return Err(error=MixedCustomers())
     (customer_id,) = customer_ids
-    contributions = [contribute(item, resolutions, catalog) for item in ingested]
+    order_by_chat_id = find_orders_of_chats(ingested, resolutions)
+    contributions = [contribute(item, order_by_chat_id, catalog) for item in ingested]
     match merge_node_drafts(node for item in contributions for node in item.nodes):
         case Err(error=error):
             return Err(error=error)

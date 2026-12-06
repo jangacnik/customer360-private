@@ -3,16 +3,16 @@
 import json
 from pathlib import Path
 
-from customer360.domain.read_facts import ReadFacts
-from customer360.domain.time_reference import NamedPastMonth, RelativeOffset
 from openai import pydantic_function_tool
 from support_llm import make_client
 
 from customer360.adapters.llm import DATA_END, DATA_START, ParsedReply, TransportFailure
 from customer360.adapters.redaction import Redactor
+from customer360.domain.read_facts import ReadFacts
 from customer360.domain.records import SourceRecord
 from customer360.domain.result import Err, Ok
 from customer360.domain.span import new_trace_id
+from customer360.domain.time_reference import NamedPastMonth, RelativeOffset
 from customer360.domain.vocabulary import (
     FulfilmentState,
     SpanKind,
@@ -45,8 +45,8 @@ def scripted_facts(facts: ReadFacts) -> ParsedReply[ReadFacts]:
 async def test_a_profile_has_no_free_text_and_costs_no_llm_call() -> None:
     """Plan D-09: only text is read. A profile holds structured fields."""
     client, transport, sink, _ = make_client([])
-    result = await EventReader(client).read(load_record("CUST-JP-1042"), new_trace_id())
-    assert result == Ok(value=ReadFacts())
+    read_outcome = await EventReader(client).read(load_record("CUST-JP-1042"), new_trace_id())
+    assert read_outcome == Ok(value=ReadFacts())
     assert transport.calls == []
     assert sink.spans == []
 
@@ -75,8 +75,8 @@ async def test_the_read_facts_come_back_unchanged_and_the_span_is_an_event_reade
     """Brief 6.6: the event reader writes an llm_parse span with its own purpose."""
     facts = ReadFacts(fulfilment_state=FulfilmentState.DELIVERED, amount_jpy=13000)
     client, _, sink, _ = make_client([scripted_facts(facts)])
-    result = await EventReader(client).read(load_record("ORD-5001"), new_trace_id())
-    assert result == Ok(value=facts)
+    read_outcome = await EventReader(client).read(load_record("ORD-5001"), new_trace_id())
+    assert read_outcome == Ok(value=facts)
     [span] = sink.spans
     assert span.name == SpanKind.LLM_PARSE
     assert span.attributes["purpose"] == "event_reader"

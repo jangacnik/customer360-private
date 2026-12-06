@@ -4,6 +4,7 @@
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false
 # pyright: reportUnknownArgumentType=false
 
+import hashlib
 from collections.abc import Mapping, Sequence
 from typing import cast
 from uuid import UUID
@@ -36,7 +37,8 @@ class StoredGraph(ContractModel):
 
 
 def dataset_name_for(customer_id: str) -> str:
-    return "customer_" + customer_id.lower().replace("-", "_")
+    """A hash, so two different customer IDs never share a dataset."""
+    return "customer_" + hashlib.sha256(customer_id.encode("utf-8")).hexdigest()[:16]
 
 
 class CogneeStore:
