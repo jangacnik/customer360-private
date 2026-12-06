@@ -180,6 +180,28 @@ class CancellationReason(StrEnum):
     PLANNED_LASIK = "PLANNED_LASIK"
 
 
+class RxStatus(StrEnum):
+    ACTIVE = "ACTIVE"
+    SUPERSEDED = "SUPERSEDED"
+    INVALIDATED = "INVALIDATED"
+
+
+class MatchedPreference(StrEnum):
+    LIGHTWEIGHT = "lightweight"
+    RESIN = "resin"
+
+
+class UnverifiedAttribute(StrEnum):
+    ULTEM_MATERIAL = "ultem_material"
+    BRIDGE_TYPE = "bridge_type"
+    NOSE_PAD_MATERIAL = "nose_pad_material"
+
+
+class NextStep(StrEnum):
+    IN_STORE_EYE_TEST = "IN_STORE_EYE_TEST"
+    PHYSICAL_FIT_CHECK = "PHYSICAL_FIT_CHECK"
+
+
 class NodeType(StrEnum):
     """The class names of our DataPoints. Cognee stores this name in the property `type`."""
 
