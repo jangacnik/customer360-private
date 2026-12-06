@@ -10,6 +10,7 @@ from customer360.domain.result import Err, Ok
 from customer360.domain.span import Span, new_trace_id
 from customer360.domain.vocabulary import SpanKind, Speaker
 from customer360.sessions.session_turns import (
+    InvalidIdentifier,
     InvalidTurn,
     InvalidTurnReference,
     SessionTurnService,
@@ -176,3 +177,22 @@ async def test_a_write_and_a_read_each_leave_one_span_with_ids_and_counts() -> N
         "session_id": LIVE_SESSION_ID,
         "turn_count": 1,
     }
+
+
+async def test_an_identifier_that_is_not_a_plain_id_is_an_error_and_nothing_is_stored() -> None:
+    """CLAUDE.md section 6: the IDs reach the session key and the span, so they hold no PII."""
+    service, store, spans = make_service()
+    for customer_id, session_id in (
+        (CUSTOMER_ID, "09012345678"),
+        (CUSTOMER_ID, "SESSION 1 call me"),
+        ("090-1234-5678", LIVE_SESSION_ID),
+        ("a@example.com", LIVE_SESSION_ID),
+        (CUSTOMER_ID, ""),
+    ):
+        turn = {**live_turn(1), "turn_ref": f"{session_id}#1"}
+        outcome = await service.record_session_turn(customer_id, session_id, turn)
+        assert outcome == Err(error=InvalidIdentifier()), (customer_id, session_id)
+        read = await service.read_session_turns(customer_id, session_id, new_trace_id())
+        assert read == Err(error=InvalidIdentifier()), (customer_id, session_id)
+    assert store.lines_by_key == {}
+    assert spans == []

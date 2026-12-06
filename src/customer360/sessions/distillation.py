@@ -17,6 +17,7 @@ from customer360.domain.span import new_trace_id
 from customer360.ingestion.event_mapping import MappingError
 from customer360.ingestion.ingestion_service import StoredTraits
 from customer360.sessions.session_turns import (
+    InvalidIdentifier,
     InvalidTurn,
     SessionEntryStore,
     SessionTurnService,
@@ -41,7 +42,7 @@ class NoTurnsToDistill(ContractModel):
     """The session has no turn for this customer."""
 
 
-type DistillError = NoTurnsToDistill | InvalidTurn | LlmError | MappingError
+type DistillError = NoTurnsToDistill | InvalidTurn | InvalidIdentifier | LlmError | MappingError
 
 
 def build_derived_turns(
