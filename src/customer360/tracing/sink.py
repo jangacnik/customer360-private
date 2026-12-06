@@ -1,14 +1,9 @@
 """Append masked spans to the trace file the runner names."""
 
 from pathlib import Path
-from typing import Protocol
 
 from customer360.adapters.redaction import Redactor
-from customer360.tracing.spans import Span
-
-
-class SpanSink(Protocol):
-    def write(self, span: Span) -> None: ...
+from customer360.domain.span import Span
 
 
 class JsonlTraceSink:

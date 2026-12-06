@@ -14,9 +14,8 @@ from pydantic import BaseModel, ValidationError
 from customer360.adapters.clock import Clock
 from customer360.domain.contract.base import ContractModel
 from customer360.domain.result import Err, Ok, Result
-from customer360.domain.vocabulary import LlmPurpose, SpanKind
-from customer360.tracing.sink import SpanSink
-from customer360.tracing.spans import Span, TraceId, new_span_id
+from customer360.domain.span import Span, SpanSink, TraceId, new_span_id
+from customer360.domain.vocabulary import LlmPurpose, span_kind_for_purpose
 
 MAX_TRANSPORT_RETRIES = 3
 MAX_SCHEMA_REPAIRS = 1
@@ -143,23 +142,6 @@ def count_tokens[ValueType: BaseModel](
             assert_never(outcome)
 
 
-def choose_span_kind(purpose: LlmPurpose) -> SpanKind:
-    match purpose:
-        case LlmPurpose.ANSWER:
-            return SpanKind.LLM_ANSWER
-        case LlmPurpose.GUARD:
-            return SpanKind.GUARD_MODEL
-        case (
-            LlmPurpose.PLANNER
-            | LlmPurpose.EVENT_READER
-            | LlmPurpose.DISTILL
-            | LlmPurpose.ACTION_PARSER
-        ):
-            return SpanKind.LLM_PARSE
-        case _:
-            assert_never(purpose)
-
-
 class StructuredLlmClient:
     def __init__(
         self,
@@ -215,7 +197,7 @@ class StructuredLlmClient:
             Span(
                 trace_id=request.trace_id,
                 span_id=new_span_id(),
-                name=choose_span_kind(request.purpose),
+                name=span_kind_for_purpose(request.purpose),
                 start_time=start_time,
                 duration_ms=round((time.perf_counter() - timer_start) * MILLISECONDS_PER_SECOND),
                 attributes={

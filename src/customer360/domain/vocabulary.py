@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable, Mapping
 from enum import StrEnum
-from typing import Final
+from typing import Final, assert_never
 
 
 class Verdict(StrEnum):
@@ -163,3 +163,20 @@ def most_severe_verdict(verdicts: Iterable[Verdict]) -> Verdict:
 
 def trait_category_and_status(trait_key: TraitKey) -> tuple[TraitCategory, TraitStatus]:
     return TRAIT_CATEGORY_AND_STATUS[trait_key]
+
+
+def span_kind_for_purpose(purpose: LlmPurpose) -> SpanKind:
+    match purpose:
+        case LlmPurpose.ANSWER:
+            return SpanKind.LLM_ANSWER
+        case LlmPurpose.GUARD:
+            return SpanKind.GUARD_MODEL
+        case (
+            LlmPurpose.PLANNER
+            | LlmPurpose.EVENT_READER
+            | LlmPurpose.DISTILL
+            | LlmPurpose.ACTION_PARSER
+        ):
+            return SpanKind.LLM_PARSE
+        case _:
+            assert_never(purpose)

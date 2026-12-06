@@ -23,8 +23,8 @@ from customer360.adapters.llm import (
     TransportOutcome,
 )
 from customer360.domain.result import Err, Ok
+from customer360.domain.span import Span, new_trace_id
 from customer360.domain.vocabulary import LlmPurpose, SpanKind
-from customer360.tracing.spans import Span, new_trace_id
 
 STEP_TIME = datetime.fromisoformat("2026-12-03T14:12:00+09:00")
 MODELS = {purpose: f"model-for-{purpose.value}" for purpose in LlmPurpose}

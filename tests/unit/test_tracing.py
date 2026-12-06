@@ -9,9 +9,9 @@ import pytest
 from pydantic import ValidationError
 
 from customer360.adapters.redaction import Redactor
+from customer360.domain.span import Span, new_span_id, new_trace_id
 from customer360.domain.vocabulary import SpanKind
 from customer360.tracing.sink import JsonlTraceSink
-from customer360.tracing.spans import Span, new_span_id, new_trace_id
 
 STEP_TIME = datetime.fromisoformat("2026-12-03T14:12:00+09:00")
 

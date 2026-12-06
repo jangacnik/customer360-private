@@ -1,9 +1,9 @@
-"""Span model with OpenTelemetry field names, and trace and span IDs."""
+"""Span model with OpenTelemetry field names, trace and span IDs, and the sink protocol."""
 
 import secrets
 from collections.abc import Mapping
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Protocol
 
 from pydantic import NonNegativeInt, StringConstraints
 
@@ -34,3 +34,7 @@ def new_trace_id() -> str:
 
 def new_span_id() -> str:
     return secrets.token_hex(SPAN_ID_HEX_BYTES)
+
+
+class SpanSink(Protocol):
+    def write(self, span: Span) -> None: ...
