@@ -64,7 +64,7 @@ def test_span_rejects_a_bad_trace_id_and_is_frozen() -> None:
         make_span("trace-1", {})
     span = make_span(new_trace_id(), {})
     with pytest.raises(ValidationError):
-        span.duration_ms = 0  # type: ignore[misc]
+        span.duration_ms = 0  # type: ignore[misc]  # the test proves that assignment fails
 
 
 def test_sink_appends_one_json_line_per_span(tmp_path: Path) -> None:

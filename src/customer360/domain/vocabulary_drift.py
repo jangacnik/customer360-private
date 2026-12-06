@@ -2,8 +2,7 @@
 
 from collections.abc import Mapping
 
-from pydantic import BaseModel, ConfigDict
-
+from customer360.domain.contract.base import ContractModel
 from customer360.domain.vocabulary import (
     TRAIT_CATEGORY_AND_STATUS,
     ApprovalCode,
@@ -42,15 +41,13 @@ def describe_trait_key_drift(yaml_trait_keys: Mapping[str, Mapping[str, str]]) -
     return key_drift + category_and_status_drift
 
 
-class YamlVocabulary(BaseModel):
+class YamlVocabulary(ContractModel):
     """The `vocabulary` section of expected_results.yaml, as far as code checks it."""
 
-    model_config = ConfigDict(frozen=True)
-
-    predicates: dict[str, str]
-    violation_codes: list[str]
-    approval_codes: list[str]
-    trait_keys: dict[str, dict[str, str]]
+    predicates: Mapping[str, str]
+    violation_codes: tuple[str, ...]
+    approval_codes: tuple[str, ...]
+    trait_keys: Mapping[str, Mapping[str, str]]
 
 
 def find_vocabulary_drift(yaml_vocabulary: Mapping[str, object]) -> tuple[str, ...]:

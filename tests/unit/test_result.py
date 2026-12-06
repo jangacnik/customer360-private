@@ -8,14 +8,14 @@ from pydantic import ValidationError
 from customer360.domain.result import Err, Ok, Result
 
 
-def describe_result(result: Result[int, str]) -> str:
-    match result:
+def describe_result(outcome: Result[int, str]) -> str:
+    match outcome:
         case Ok(value=value):
             return f"ok:{value}"
         case Err(error=error):
             return f"err:{error}"
         case _:
-            assert_never(result)
+            assert_never(outcome)
 
 
 def test_ok_holds_value_and_matches_ok_branch() -> None:
@@ -27,6 +27,6 @@ def test_err_holds_error_and_matches_err_branch() -> None:
 
 
 def test_result_is_immutable() -> None:
-    result = Ok(value=3)
+    outcome = Ok(value=3)
     with pytest.raises(ValidationError):
-        result.value = 4  # type: ignore[misc]  # the test proves that assignment fails
+        outcome.value = 4  # type: ignore[misc]  # the test proves that assignment fails

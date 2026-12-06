@@ -28,7 +28,7 @@ class Span(ContractModel):
     attributes: Mapping[str, SpanAttributeValue]
 
 
-def new_trace_id() -> str:
+def new_trace_id() -> TraceId:
     return f"{TRACE_ID_PREFIX}{secrets.token_hex(TRACE_ID_HEX_BYTES)}"
 
 

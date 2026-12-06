@@ -94,12 +94,12 @@ def parsed(intent: str) -> ParsedReply[Intent]:
 async def test_valid_reply_returns_the_value_and_writes_one_llm_span() -> None:
     """Brief 6.6: every LLM span records model, purpose and tokens."""
     client, transport, sink, _ = make_client([parsed("READ")])
-    result = await client.parse(make_request(), Intent)
-    match result:
+    parse_result = await client.parse(make_request(), Intent)
+    match parse_result:
         case Ok(value=reply):
             assert reply.value == Intent(intent="READ")
         case Err():
-            raise AssertionError(result)
+            raise AssertionError(parse_result)
     assert len(transport.calls) == 1
     [span] = sink.spans
     assert span.name == SpanKind.LLM_PARSE
@@ -153,8 +153,8 @@ async def test_transport_failures_retry_with_backoff() -> None:
         parsed("READ"),
     ]
     client, transport, sink, sleep = make_client(outcomes)
-    result = await client.parse(make_request(), Intent)
-    assert isinstance(result, Ok)
+    parse_result = await client.parse(make_request(), Intent)
+    assert isinstance(parse_result, Ok)
     assert len(transport.calls) == 3
     assert sleep.delays == [1.0, 2.0]
     assert sink.spans[0].attributes["attempts"] == 3
@@ -163,8 +163,8 @@ async def test_transport_failures_retry_with_backoff() -> None:
 async def test_transport_failure_after_three_retries_is_an_error() -> None:
     """Plan D-12: up to 3 retries, then fail closed with a span."""
     client, transport, sink, sleep = make_client([TransportFailure(reason="timeout")] * 4)
-    result = await client.parse(make_request(), Intent)
-    assert result == Err(error=TransportExhausted(attempts=4))
+    parse_result = await client.parse(make_request(), Intent)
+    assert parse_result == Err(error=TransportExhausted(attempts=4))
     assert len(transport.calls) == 4
     assert sleep.delays == [1.0, 2.0, 4.0]
     assert sink.spans[0].attributes["outcome"] == "transport_exhausted"
@@ -177,8 +177,8 @@ async def test_schema_failure_gets_one_repair_retry() -> None:
         parsed("READ"),
     ]
     client, transport, sink, _ = make_client(outcomes)
-    result = await client.parse(make_request(), Intent)
-    assert isinstance(result, Ok)
+    parse_result = await client.parse(make_request(), Intent)
+    assert isinstance(parse_result, Ok)
     _, repair_messages = transport.calls[1]
     assert "intent: field required" in repair_messages[-1].content
     assert repair_messages[-1].role == "system"
@@ -190,14 +190,14 @@ async def test_second_schema_failure_is_an_error() -> None:
     """Plan D-12: only one repair retry, then fail closed."""
     failure = SchemaFailure(error_summary="bad", input_tokens=100, output_tokens=5)
     client, transport, _, _ = make_client([failure, failure])
-    result = await client.parse(make_request(), Intent)
-    assert result == Err(error=SchemaInvalidAfterRepair())
+    parse_result = await client.parse(make_request(), Intent)
+    assert parse_result == Err(error=SchemaInvalidAfterRepair())
     assert len(transport.calls) == 2
 
 
 async def test_refusal_is_an_error_without_retry() -> None:
     """Plan D-12: a refusal fails closed at once."""
     client, transport, _, _ = make_client([Refusal(input_tokens=100, output_tokens=3)])
-    result = await client.parse(make_request(), Intent)
-    assert result == Err(error=LlmRefused())
+    parse_result = await client.parse(make_request(), Intent)
+    assert parse_result == Err(error=LlmRefused())
     assert len(transport.calls) == 1

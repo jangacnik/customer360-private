@@ -1,7 +1,6 @@
 """Closed vocabularies from the brief, and the start-up drift check against the YAML."""
 
 from pathlib import Path
-from typing import Any
 
 import yaml
 
@@ -22,14 +21,14 @@ from customer360.domain.vocabulary import (
     most_severe_verdict,
     trait_category_and_status,
 )
-from customer360.domain.vocabulary_drift import find_vocabulary_drift
+from customer360.domain.vocabulary_drift import YamlVocabulary, find_vocabulary_drift
 
 EXPECTED_RESULTS_PATH = Path("data/expected_results.yaml")
 
 
-def load_expected_vocabulary() -> dict[str, Any]:
+def load_expected_vocabulary() -> YamlVocabulary:
     with EXPECTED_RESULTS_PATH.open(encoding="utf-8") as expected_file:
-        return yaml.safe_load(expected_file)["vocabulary"]
+        return YamlVocabulary.model_validate(yaml.safe_load(expected_file)["vocabulary"])
 
 
 def test_verdict_severity_order() -> None:
@@ -100,28 +99,36 @@ def test_known_trait_keys_have_brief_category_and_status() -> None:
 
 def test_no_drift_against_expected_results_yaml() -> None:
     """Plan D-14: the enums in code match the vocabularies in the YAML."""
-    assert find_vocabulary_drift(load_expected_vocabulary()) == ()
+    assert find_vocabulary_drift(load_expected_vocabulary().model_dump()) == ()
 
 
 def test_drift_check_reports_a_code_missing_from_code() -> None:
     """Plan D-14: a code that the YAML adds and the code lacks is reported."""
     vocabulary = load_expected_vocabulary()
-    vocabulary["violation_codes"] = [*vocabulary["violation_codes"], "NEW_POLICY_CODE"]
-    drift = find_vocabulary_drift(vocabulary)
+    changed = vocabulary.model_copy(
+        update={"violation_codes": (*vocabulary.violation_codes, "NEW_POLICY_CODE")}
+    )
+    drift = find_vocabulary_drift(changed.model_dump())
     assert any("NEW_POLICY_CODE" in message for message in drift)
 
 
 def test_drift_check_reports_a_changed_trait_status() -> None:
     """Plan D-14: a trait key whose status differs from the YAML is reported."""
     vocabulary = load_expected_vocabulary()
-    vocabulary["trait_keys"]["screen_glare_fatigue"]["status"] = "preference"
-    drift = find_vocabulary_drift(vocabulary)
+    trait_keys = dict(vocabulary.trait_keys)
+    trait_keys["screen_glare_fatigue"] = {
+        **trait_keys["screen_glare_fatigue"],
+        "status": "preference",
+    }
+    drift = find_vocabulary_drift(
+        vocabulary.model_copy(update={"trait_keys": trait_keys}).model_dump()
+    )
     assert any("screen_glare_fatigue" in message for message in drift)
 
 
 def test_predicates_violation_and_approval_codes_cover_the_yaml() -> None:
     """Brief 5.5 and 6.5: every predicate and code in the YAML exists in code."""
     vocabulary = load_expected_vocabulary()
-    assert {member.value for member in Predicate} == set(vocabulary["predicates"])
-    assert {member.value for member in ViolationCode} == set(vocabulary["violation_codes"])
-    assert {member.value for member in ApprovalCode} == set(vocabulary["approval_codes"])
+    assert {member.value for member in Predicate} == set(vocabulary.predicates)
+    assert {member.value for member in ViolationCode} == set(vocabulary.violation_codes)
+    assert {member.value for member in ApprovalCode} == set(vocabulary.approval_codes)

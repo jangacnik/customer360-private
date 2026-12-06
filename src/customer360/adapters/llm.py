@@ -169,7 +169,9 @@ class StructuredLlmClient:
         input_tokens = 0
         output_tokens = 0
         outcome_label = LlmOutcome.SCHEMA_INVALID
-        result: Result[ParsedReply[ValueType], LlmError] = Err(error=SchemaInvalidAfterRepair())
+        parse_result: Result[ParsedReply[ValueType], LlmError] = Err(
+            error=SchemaInvalidAfterRepair()
+        )
         for _attempt in range(MAX_SCHEMA_REPAIRS + 1):
             completed = await self._call_with_transport_retries(model, messages, output_type)
             call_count += completed.call_count
@@ -180,15 +182,15 @@ class StructuredLlmClient:
                 case SchemaFailure() as failure:
                     messages = (*messages, build_repair_message(failure))
                 case ParsedReply() as reply:
-                    result = Ok(value=reply)
+                    parse_result = Ok(value=reply)
                     outcome_label = LlmOutcome.OK
                     break
                 case Refusal():
-                    result = Err(error=LlmRefused())
+                    parse_result = Err(error=LlmRefused())
                     outcome_label = LlmOutcome.REFUSED
                     break
                 case TransportExhausted() as exhausted:
-                    result = Err(error=exhausted)
+                    parse_result = Err(error=exhausted)
                     outcome_label = LlmOutcome.TRANSPORT_EXHAUSTED
                     break
                 case _:
@@ -210,7 +212,7 @@ class StructuredLlmClient:
                 },
             )
         )
-        return result
+        return parse_result
 
     async def _call_with_transport_retries[ValueType: BaseModel](
         self, model: str, messages: tuple[LlmMessage, ...], output_type: type[ValueType]

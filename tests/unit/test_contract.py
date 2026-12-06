@@ -98,11 +98,11 @@ def test_trait_record_serializes_brief_fields_and_iso_times() -> None:
 
 def test_distill_result_shape() -> None:
     """Brief 5.2: DistillResult = {traits, discarded_turns: [{turn_ref, reason}]}."""
-    result = DistillResult(
+    distill_result = DistillResult(
         traits=(make_trait(),),
         discarded_turns=(DiscardedTurn(turn_ref="SESSION-A#4", reason="small_talk"),),
     )
-    dumped = result.model_dump(mode="json")
+    dumped = distill_result.model_dump(mode="json")
     assert set(dumped) == {"traits", "discarded_turns"}
     assert dumped["discarded_turns"] == [{"turn_ref": "SESSION-A#4", "reason": "small_talk"}]
 
