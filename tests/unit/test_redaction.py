@@ -33,7 +33,10 @@ def tokens_in(text: str) -> list[str]:
     return [match.group(0) for match in TOKEN_PATTERN.finditer(text)]
 
 
-separator_strategy = strategy.sampled_from(["-", " ", ".", "", UNICODE_HYPHEN])
+separator_run_strategy = strategy.text(alphabet=["-", " ", ".", UNICODE_HYPHEN], max_size=3)
+letters_before_number_strategy = strategy.text(
+    alphabet=strategy.characters(categories=["Lu", "Ll", "Lo"]), max_size=3
+)
 
 
 @strategy.composite
@@ -44,7 +47,7 @@ def japanese_phone_numbers(draw: strategy.DrawFn) -> str:
     second_cut = draw(
         strategy.integers(min_value=first_cut + 1, max_value=len(national_digits) - 1)
     )
-    separator = draw(separator_strategy)
+    separator = draw(separator_run_strategy)
     groups = (
         national_digits[:first_cut],
         national_digits[first_cut:second_cut],
@@ -91,6 +94,23 @@ def test_fixed_line_ip_and_toll_free_numbers_become_phone_tokens(phone: str) -> 
     """Brief 6.6 and MIC numbering plan: every Japanese grouping is a phone number."""
     redacted = make_redactor().redact_text(f"call {phone} today", "CUST-A")
     assert re.fullmatch(r"call \[PHONE:[a-p]{12}\] today", redacted)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "電話090-1234-5678",
+        "携帯は090-1234-5678です",
+        "tel090-1234-5678",
+        "090 - 1234 - 5678",
+        "090--1234--5678",
+    ],
+)
+def test_phone_after_letters_or_with_separator_runs_becomes_one_token(text: str) -> None:
+    """Brief 6.6: Japanese chat text often has no space before a number."""
+    redacted = make_redactor().redact_text(text, "CUST-A")
+    assert len(tokens_in(redacted)) == 1
+    assert not any(character.isdigit() for character in redacted)
 
 
 def test_one_fixed_line_in_any_grouping_gives_one_token() -> None:
@@ -171,10 +191,16 @@ def test_mask_for_writers_uses_plain_labels_and_keeps_tokens() -> None:
     assert "[SECRET]" in masked
 
 
-@given(customer_id=strategy.text(min_size=1, max_size=20), phone=japanese_phone_numbers())
-def test_redacted_phone_leaves_no_digit_and_no_inv7_match(customer_id: str, phone: str) -> None:
-    """INV-7 and MIC numbering plan: no phone digit survives, also not inside a token."""
-    redacted = make_redactor().redact_text(f"phone {phone} end", customer_id)
+@given(
+    customer_id=strategy.text(min_size=1, max_size=20),
+    letters_before=letters_before_number_strategy,
+    phone=japanese_phone_numbers(),
+)
+def test_redacted_phone_leaves_no_digit_and_no_inv7_match(
+    customer_id: str, letters_before: str, phone: str
+) -> None:
+    """INV-7 and MIC numbering plan: no phone digit survives, also after Japanese text."""
+    redacted = make_redactor().redact_text(f"phone {letters_before}{phone} end", customer_id)
     assert not any(character.isdigit() for character in redacted)
     assert not any(pattern.search(redacted) for pattern in INV7_PATTERNS)
 

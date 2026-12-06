@@ -33,3 +33,10 @@ Each entry has four parts: what went wrong, how I caught it, the fix, and the pr
 - **How I caught it:** While I approved the first P2 slice, I asked: "Didn't we say to not use isinstance chains?" A search found the chain in the data-literal scanner.
 - **Fix:** `walk_values` now uses `match` with class patterns and an explicit fall-through case. The scanner still finds nested strings.
 - **Prevention:** CLAUDE.md working rule 8: the `rules-reviewer` runs at every phase gate, P0 included. Its check 2 covers `isinstance` chains in every changed Python file, also in `scripts/` and `.claude/hooks/`.
+
+### A5. Japanese text before a phone number stopped the redaction
+
+- **What went wrong:** The phone pattern used the lookbehind `(?<![\w+])`. In Python, `\w` also matches Japanese characters. So `電話090-1234-5678` stayed raw. A run of separators such as ` - ` also stopped the match.
+- **How it was caught:** The Claude Code `security-guidance` plugin flagged the pattern after the commit. The agent reproduced it: 4 of 6 inputs stayed raw. INV-7 does not catch this. But these inputs are real use cases, and a raw number would go to Cognee and to the LLM provider.
+- **Fix:** Only a digit or `+` before the number stops a match. Up to 3 separator characters are allowed between digits.
+- **Prevention:** The property test puts random Japanese and ASCII text directly before the number, and puts separator runs between the digit groups. It runs in the pre-commit unit-test hook.

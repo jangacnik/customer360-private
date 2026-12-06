@@ -14,10 +14,10 @@ MINIMUM_SECRET_LENGTH = 8
 HEX_TO_TOKEN_LETTERS = str.maketrans("0123456789abcdef", "abcdefghijklmnop")
 
 PHONE_SEPARATOR = r"[-.\s\u2010-\u2015\u2212]"
-PHONE_DIGIT_WITH_OPTIONAL_GAP = rf"\)?{PHONE_SEPARATOR}?\(?[0-9]"
+PHONE_DIGIT_WITH_OPTIONAL_GAP = rf"\)?{PHONE_SEPARATOR}{{0,3}}\(?[0-9]"
 NATIONAL_DIGIT_COUNT = "9,10"
 PHONE_PATTERN = re.compile(
-    rf"(?<![\w+])(?:\+?81|\(?0)(?:{PHONE_DIGIT_WITH_OPTIONAL_GAP}){{{NATIONAL_DIGIT_COUNT}}}(?![0-9])"
+    rf"(?<![0-9+])(?:\+?81|\(?0)(?:{PHONE_DIGIT_WITH_OPTIONAL_GAP}){{{NATIONAL_DIGIT_COUNT}}}(?![0-9])"
 )
 EMAIL_LOCAL_PART = r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+"
 EMAIL_PATTERN = re.compile(rf"{EMAIL_LOCAL_PART}@[A-Za-z0-9.-]+\.[A-Za-z]{{2,}}")
