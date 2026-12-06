@@ -19,3 +19,20 @@ class FixedClock:
 
     def now(self) -> datetime:
         return self._fixed_time
+
+
+class SteppedClock:
+    """A clock that the runner moves from one step time to the next. No wall clock."""
+
+    def __init__(self, first_time: datetime) -> None:
+        if first_time.utcoffset() is None:
+            message = "SteppedClock needs a time with a UTC offset"
+            raise ValueError(message)
+        self._current_time = first_time
+
+    def move_to(self, next_time: datetime) -> None:
+        # STATE EDGE: the runner moves the injected time between the steps of the brief.
+        self._current_time = next_time
+
+    def now(self) -> datetime:
+        return self._current_time

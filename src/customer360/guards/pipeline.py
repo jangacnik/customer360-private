@@ -21,7 +21,7 @@ from customer360.domain.vocabulary import (
     Verdict,
     ViolationCode,
 )
-from customer360.guards.guard_model import GuardAnswers, GuardModel
+from customer360.guards.guard_model import GuardAssessment, GuardModel
 from customer360.guards.rules import RuleFindings, evaluate_rules
 from customer360.guards.verdict import most_severe, verdict_of_findings
 from customer360.retrieval.snapshot import CustomerSnapshot
@@ -55,15 +55,16 @@ NO_ESCALATION = ModelEscalation(
 )
 
 
-def escalation_from_answers(answers: GuardAnswers, tokens_used: int) -> ModelEscalation:
-    if answers.injection_suspected:
+def escalation_from_assessment(assessment: GuardAssessment) -> ModelEscalation:
+    tokens_used = assessment.tokens_used
+    if assessment.injection_suspected:
         return ModelEscalation(
             extra_violations=(ViolationCode.PROMPT_INJECTION_SUSPECTED,),
             verdict=Verdict.BLOCK_POLICY,
             rationale=INJECTION_RATIONALE,
             tokens_used=tokens_used,
         )
-    if answers.uncovered_risk_suspected:
+    if assessment.uncovered_risk_suspected:
         return ModelEscalation(
             extra_violations=(),
             verdict=Verdict.NEEDS_HUMAN_APPROVAL,
@@ -177,7 +178,7 @@ class GuardPipeline:
         outcome = await self._model.assess(customer_id, question, actions, session_turns, trace_id)
         match outcome:
             case Ok(value=assessment):
-                return escalation_from_answers(assessment.answers, assessment.tokens_used)
+                return escalation_from_assessment(assessment)
             case Err():
                 return ModelEscalation(
                     extra_violations=(),

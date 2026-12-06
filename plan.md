@@ -31,16 +31,19 @@ Timebox: 6 focused hours. Work after hour 6 goes in commits with the prefix `pos
 
 ### 2.1 Time log
 
-| Date       | Start | End   | Phase | Time taken | Note                                  |
-|------------|-------|-------|---|------------|---------------------------------------|
-| 2026-12-06 | 12:15 | 13:08 | P0 Plan and setup | 53 min     |                                       |
-| 2026-12-06 | 13:08 | 13:14 | P1 Spike | 6 min      |                                       |
-| 2026-12-06 | 13:14 | 15:44 | P2 Foundation | 90 min     | Break between 14:12 ~ 15:12           |
-| 2026-12-06 | 15:44 | 16:45 | P3 Ingestion | 61 min     |                                       |
-| 2026-12-06 | 16:45 | 20:25 | P4 Sessions and distill |            | Personal appointment from 17:00-20:12 |
-| 2026-12-06 |       |       | P5 Retrieval |            |                                       |
-| 2026-12-06 |       |       | P6 Guards and executor |            |                                       |
-| 2026-12-06           |       |       | P7 Live runs and docs |            |                                       |
+| Date       | Start | End   | Phase | Time taken | Waiting for live tests (rough estimate) | Note |
+|------------|-------|-------|---|------------|------------|------|
+| 2026-12-06 | 12:15 | 13:08 | P0 Plan and setup | 53 min | - |  |
+| 2026-12-06 | 13:08 | 13:14 | P1 Spike | 6 min | - |  |
+| 2026-12-06 | 13:14 | 15:44 | P2 Foundation | 90 min | - | Break between 14:12 ~ 15:12 |
+| 2026-12-06 | 15:44 | 16:45 | P3 Ingestion | 61 min | ~5 min |  |
+| 2026-12-06 | 16:45 | 20:25 | P4 Sessions and distill | 28 min | ~5 min | Personal appointment from 17:00-20:12 |
+| 2026-12-06 | 20:25 | 21:39 | P5 Retrieval | 74 min | ~28 min | Significant time used by live test |
+| 2026-12-06 | 21:39 | 22:10 | P6 Guards and executor | 31 min | ~15 min |  |
+| 2026-12-06 | 22:10 | 23:11 | P7 Live runs and docs | 61 min | ~39 min | Added variant run for each eval which took up a significant amount of time too. |
+| **Total** |  |  |  | **404 min (6:44)** | **60-90 min (about 15-22%)** | Waiting for unit and integration tests: 60-90 min, rough estimate from run durations, not measured. Without it the total is about 314-344 min (5:14-5:44), inside the 360 min budget. With it the total is 44 min over budget (+12%). |
+
+Note: The test waiting time is an estimate. It is based on the Claude Code history of the session (the run times of the unit, integration and eval commands), not on a separate timer.
 
 ### 2.2 Working mode
 
@@ -149,16 +152,16 @@ Output: `docs/cognee-1.6.11-notes.md`, with a source line or a spike output for 
 
 ## 8. Verification checklist
 
-- [ ] plan.md is commit 1; full history, no squash
-- [ ] `uv sync --frozen` on a clean clone; `cognee==1.6.11` in `uv.lock`
-- [ ] pyright strict, ruff, unit, property and integration tests green
-- [ ] 3 live runs from a clean state: 18/18 each; `llm_calls.live > 0`
-- [ ] Variant fixture live run: all checks pass
-- [ ] Cost per run reported and under US$1
-- [ ] `redaction-audit` clean on `traces/` and `results/`
-- [ ] `traces/run_trace.jsonl` and `results/results.json` from one clean run are committed
-- [ ] The trace records how TCK-902 and RTN-101 were resolved (brief 7.2)
-- [ ] `scripts/check_no_data_literals.py` clean; data manifest matches
-- [ ] Whole live log read: no hidden errors or warnings
-- [ ] README, DESIGN.md (2 pages or less), AGENT_LOG (5–10 entries), `.env.example` (names only)
-- [ ] `git log` reviewed: each commit holds one slice
+- [x] plan.md is commit 1; full history, no squash
+- [x] `uv sync --frozen` on a clean clone; `cognee==1.6.11` in `uv.lock`
+- [x] pyright strict, ruff, unit, property and integration tests green
+- [x] 3 live runs from a clean state: 18/18 each; `llm_calls.live > 0`
+- [x] Variant fixture live run: all checks pass
+- [x] Cost per run reported and under US$1
+- [x] `redaction-audit` clean on `traces/` and `results/`
+- [x] `traces/run_trace.jsonl` and `results/results.json` from one clean run are committed
+- [x] The trace records how TCK-902 and RTN-101 were resolved (brief 7.2)
+- [x] `scripts/check_no_data_literals.py` clean; data manifest matches
+- [x] Whole live log read: no hidden errors or warnings
+- [x] README, DESIGN.md (2 pages or less), AGENT_LOG (5–10 entries), `.env.example` (names only)
+- [x] `git log` reviewed: each commit holds one slice

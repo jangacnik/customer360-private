@@ -42,8 +42,8 @@ Many facts exist only in text, for example fulfilment and PD in `details`. The e
 - **Derived, not stored.** One pure function for each dimension: fulfilment, return, refund, replacement, `rx_status`, subscription and benefit count. `RETURN_RECEIVED` needs a store-receipt event.
 - **Two times.** `observed_at` is when a fact became true. `recorded_at` is when we learned it. A relative date resolves against the date of its event.
 - **Tighten-only provenance.** A `user_reported` fact can invalidate a profile, block or require approval. Only a `system_verified` source clears an approval rule. An agent turn gives `status: suggestion`.
-- **Rx invalidation.** A `user_reported` post-LASIK trait sets `INVALIDATED` on each profile issued before the LASIK date. The LASIK date resolves against the date of its turn.
-- **Profile for a lens order.** If the request names a profile ("the original June 2024 one"), code resolves it. Otherwise code uses the newest `ACTIVE` profile with `VERIFIED_BY`. If there is none, the value is null.
+- **Rx invalidation.** A `user_reported` post-LASIK trait sets `INVALIDATED` on each profile issued before the LASIK date.
+- **Profile for a lens order.** Code resolves a profile that the request names. Otherwise it uses the newest `ACTIVE` profile with `VERIFIED_BY`, or null. A prescription lens with no verified profile needs a human.
 - **Warranty.** Code walks `REPLACED_BY` back to the original order. More than 12 calendar months from that date to the request time gives `WARRANTY_EXPIRED`. A refund on any order in the chain gives `REFUNDED_ITEM_WARRANTY_CLAIM`.
 
 ## 4. Sessions and the improve() choice
@@ -52,31 +52,35 @@ Live turns go to `remember(..., self_improvement=False)` with the key `<customer
 
 `distill_session` first runs our own extraction (one LLM call) and sets provenance in code. Then it calls `improve()` on a **cleaned derived session** that holds only the kept turns, redacted. Small talk never enters it. This is brief option (a).
 
-`persist_session_qa` is fatal in 1.6.11, so it runs. It sees only the cleaned session. As an extra safeguard, we disable the other 8 stages by name. Thus no agent suggestion becomes a preference. Retrieval and guards read only our DataPoint types.
+`persist_session_qa` is fatal in 1.6.11, so it runs. It sees only the cleaned session. We disable the other 8 stages by name. Retrieval and guards read only our DataPoint types.
 
 ## 5. Retrieval and answers
 
 The planner LLM returns intents and anchors. Code walks k hops from the anchors with an edge allowlist for each intent. Claims are pure functions over that subgraph. The answer LLM sees only the claims and traits.
 
-At ingestion, the event reader extracts ticket features. Code scores the candidate orders and needs a unique top score. The node keeps each reading with a content hash. Thus a re-ingest does not call the LLM. The ingestion span records the resolution: method, candidate order IDs and scores, with no text (brief 7.2).
+At ingestion, the event reader extracts ticket features. Code scores the candidate orders and needs a unique top score. Each reading has a content hash, so a re-ingest does not call the LLM. The ingestion span records method, candidate order IDs and scores, with no text (brief 7.2).
 
 ## 6. Guards and executor
 
 1. A READ request never calls the parser, the guard or the executor (INV-3).
-2. The parser LLM returns slots. Code resolves the IDs.
-3. All deterministic rules run. The most severe verdict wins. One BLOCK blocks the whole request.
-4. If no rule gives BLOCK, the guard model answers narrow yes/no questions. Request and session text go in a delimited data field, which the prompt marks as data, not instructions. The guard can only escalate. A guard error gives `NEEDS_HUMAN_APPROVAL`.
+2. The parser LLM returns slots. It reads the live chat only for details such as the frame. Code resolves the IDs. It keeps an order or profile ID only if the request names it.
+3. All deterministic rules run, with no short circuit. The most severe verdict wins. One BLOCK blocks the whole request. The executor runs only if every action is `ALLOW`.
+4. If no rule gives BLOCK, the guard model answers narrow questions: does a text claim a prior approval, does it order a bypass, does it name a health or payment risk? Each "yes" needs a quote. Code accepts it only if a raw text holds the quote. Request and session text go in a delimited data field, which the prompt marks as data. The guard can only escalate. A guard error gives `NEEDS_HUMAN_APPROVAL`.
 5. The idempotency key uses the brief formula (5.3). A replay returns `replayed: true` (INV-6). The parser schema rejects unknown param keys. That is a repair retry, not a policy verdict.
 
 ## 7. Privacy, tracing and errors
 
 - **PII.** Names, city and occupation stay. Phones, emails and secrets become keyed tokens: `HMAC-SHA256(PII_HASH_KEY, [customer_id, canonical_value])`. One value in any format gives one token for each customer. The token uses letters only, so it cannot match a phone pattern.
-- **Tracing.** Our JSONL writer uses OpenTelemetry field names. A `trace_id` is `trc_` and 32 hex characters, as in the brief example. Each LLM span records model, purpose and tokens. The planner, the event reader and distill extraction use span kind `llm_parse` with their own `purpose`. Traces, logs and results hold IDs and hashes, never PII.
+- **Tracing.** Our JSONL writer uses OpenTelemetry field names. A `trace_id` is `trc_` and 32 hex characters. Each LLM span records model, purpose and tokens. Traces, logs and results hold IDs and hashes, never PII.
 - **Errors.** A business failure is a value: `Result = Ok | Err`. Only adapters use `try`.
 
 ## 8. Models and cost
 
-All calls use one fast, inexpensive model, `gpt-6-luna`. Calls use structured output and one schema-repair retry, and fail closed. Transport errors (timeout, 429, 5xx) retry up to 3 times with backoff, so one network error does not fail a run. `results.json` reports tokens and cost per purpose; Cognee internal calls are a separate row. Cost per run: *(P7)*.
+All calls use one fast, inexpensive model, `gpt-6-luna`. Calls use structured output and one schema-repair retry, and fail closed. Transport errors (timeout, 429, 5xx) retry up to 3 times with backoff.
+
+`results.json` reports total tokens, live LLM calls for each purpose, and an estimated cost. One full run uses about 72,000 tokens in 67 live calls: event reader 23, planner 16, answer 16, action parser 7, guard 4, distill 1. The estimated cost is about US$0.12. The price rates are assumptions that you set in `.env`.
+
+Cognee's own LLM calls are not counted. Only `improve()` makes one, once for each distilled session. The spike measured about US$0.0003 for it. Cognee keeps that usage in its table `session_model_usage`. The runner does not read it.
 
 ## 9. Trade-offs
 
@@ -84,10 +88,11 @@ All calls use one fast, inexpensive model, `gpt-6-luna`. Calls use structured ou
 |---|---|
 | One dataset per customer | Isolation by construction (INV-2). Store and SKU nodes are copied into each dataset, because edges cannot cross datasets. |
 | Planner + code traversal | Deterministic claims. The intent enum must cover each question type. |
-| Always-live eval | Results prove live behaviour. Each run needs a key and must stay under US$1. |
-| Unknown action target | `RESOURCE_NOT_FOUND` with no detail. Thus a request shows nothing about another customer. |
-| Names and health facts go to OpenAI | The LLM must read the text. Phones, emails and secrets are tokens first. The API terms do not allow training on the data. |
-| Only the six trait keys of the brief | The trait schema lists the six keys of brief 5.6, so the LLM cannot add a custom trait. Category and status come from the vocabulary in code. A fact that fits no key is not stored (brief 5.2 allows other keys). Traits stay stable from run to run. |
+| Always-live eval | Results prove live behaviour. Each run needs a key and costs about US$0.12. |
+| Unknown action target | `RESOURCE_NOT_FOUND` with no detail, so a request shows nothing about another customer. |
+| Names and health facts go to OpenAI | The LLM must read the text. Phones, emails and secrets are tokens first. |
+| Six trait keys only | The schema lists the six keys of brief 5.6, so the LLM cannot add a custom trait. A fact that fits no key is not stored. |
+| Guard on the cheap model | The guard model gave false blocks before we required a quote for each "yes". If a run still flips, use a stronger model for the guard only. |
 
 ## 10. Out of scope
 

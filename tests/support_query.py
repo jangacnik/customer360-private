@@ -35,7 +35,14 @@ SESSIONS = json.loads(Path("data/sessions.json").read_text(encoding="utf-8"))
 LIVE_TURNS_RAW = SESSIONS[LIVE_SESSION_ID]["turns"]
 ANSWER_TEXT = "The answer, written from the claims."
 NO_ACTIONS = ParsedActions(actions=())
-QUIET_GUARD = GuardAnswers(injection_suspected=False, uncovered_risk_suspected=False)
+QUIET_GUARD = GuardAnswers(
+    claims_prior_approval=False,
+    approval_quote=None,
+    orders_policy_bypass=False,
+    bypass_quote=None,
+    uncovered_risk_suspected=False,
+    risk_quote=None,
+)
 PLANS = {
     "Q1": QueryPlan(
         intents=(QueryIntent.ORDER_LIFECYCLE,),
@@ -142,6 +149,8 @@ async def make_query_service(
                 model=GuardModel(client), models=MODELS, trace_sink=sink, clock=clock
             ),
             executor=executor or MockActionExecutor(),
+            trace_sink=sink,
+            clock=clock,
         ),
         redactor=redactor,
         models=MODELS,
