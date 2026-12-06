@@ -1,1 +1,28 @@
 """LifecycleEvent DataPoints for state changes: RefundEvent, SubscriptionStatusEvent."""
+
+# Field(default_factory=list) has no element type for pyright.
+# pyright: reportUnknownVariableType=false
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from cognee.infrastructure.engine import Edge
+from pydantic import Field
+
+from customer360.datapoints.base import CustomerScopedDataPoint
+
+if TYPE_CHECKING:
+    from customer360.datapoints.entities import Order
+
+
+class LifecycleEvent(CustomerScopedDataPoint):
+    pass
+
+
+class RefundEvent(LifecycleEvent):
+    refund_charged_against: list[tuple[Edge, Order]] = Field(default_factory=list)
+
+
+class SubscriptionStatusEvent(LifecycleEvent):
+    pass

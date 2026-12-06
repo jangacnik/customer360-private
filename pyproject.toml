@@ -36,6 +36,7 @@ pythonVersion = "3.14"
 include = ["src", "tests", "scripts", "eval_runner.py", ".claude/hooks"]
 venvPath = "."
 venv = ".venv"
+reportMissingTypeStubs = false  # cognee ships no stubs and no py.typed
 
 [tool.ruff]
 target-version = "py314"

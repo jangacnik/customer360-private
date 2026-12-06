@@ -6,14 +6,14 @@ from customer360.domain.contract.guard import GuardResult
 from customer360.domain.contract.telemetry import Telemetry
 from customer360.domain.contract.traits import TraitRecord
 from customer360.domain.span import TraceId
-from customer360.domain.vocabulary import Predicate
+from customer360.domain.vocabulary import EdgeRelation, Predicate
 
 type ClaimObject = bool | int | float | str
 
 
 class EdgeTraversed(ContractModel):
     source_id: str
-    relation: str
+    relation: EdgeRelation
     target_id: str
 
 
