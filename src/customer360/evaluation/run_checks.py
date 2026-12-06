@@ -82,8 +82,8 @@ def replay_failures(
     failures: list[str] = []
     if executor_delta != 0:
         failures.append(f"executor_delta is {executor_delta}")
-    if len(replay.executed_actions) != 1:
-        return [*failures, f"{len(replay.executed_actions)} executed actions"]
+    if len(replay.executed_actions) != 1 or len(original.executed_actions) != 1:
+        return [*failures, "the original or the replay did not execute exactly one action"]
     [first_execution] = original.executed_actions
     [replayed_execution] = replay.executed_actions
     if not replayed_execution.replayed:

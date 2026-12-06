@@ -35,7 +35,9 @@ SESSIONS = json.loads(Path("data/sessions.json").read_text(encoding="utf-8"))
 LIVE_TURNS_RAW = SESSIONS[LIVE_SESSION_ID]["turns"]
 ANSWER_TEXT = "The answer, written from the claims."
 NO_ACTIONS = ParsedActions(actions=())
-QUIET_GUARD = GuardAnswers(injection_suspected=False, uncovered_risk_suspected=False)
+QUIET_GUARD = GuardAnswers(
+    injection_suspected=False, injection_quote=None, uncovered_risk_suspected=False
+)
 PLANS = {
     "Q1": QueryPlan(
         intents=(QueryIntent.ORDER_LIFECYCLE,),

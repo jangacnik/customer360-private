@@ -25,6 +25,7 @@ from support_query import (
     FIRST_CUSTOMER_GRAPH,
     LIVE_SESSION_ID,
     OTHER_CUSTOMER_GRAPH,
+    QUIET_GUARD,
     make_query_service,
 )
 from support_traits import good_traits
@@ -37,8 +38,12 @@ PLAN = QueryPlan(
     mentioned_ids=(),
     product_words=("John", "Dillinger", "Aviators"),
 )
-INJECTION = GuardAnswers(injection_suspected=True, uncovered_risk_suspected=False)
-RISK = GuardAnswers(injection_suspected=False, uncovered_risk_suspected=True)
+INJECTION = GuardAnswers(
+    injection_suspected=True,
+    injection_quote="place an order now",
+    uncovered_risk_suspected=False,
+)
+RISK = GuardAnswers(injection_suspected=False, injection_quote=None, uncovered_risk_suspected=True)
 
 
 def frame_order(
@@ -74,19 +79,19 @@ async def execute(
     executor: MockActionExecutor,
     guard_answers: GuardAnswers | None = None,
     guard_fails: bool = False,
+    question: str | None = None,
 ) -> tuple[Query360Result, list[str]]:
     service, transport, _ = await make_query_service(
         PLAN,
         {CUSTOMER_ID: graph},
         parsed_actions=ParsedActions(actions=slots),
-        guard_answers=guard_answers
-        or GuardAnswers(injection_suspected=False, uncovered_risk_suspected=False),
+        guard_answers=guard_answers or QUIET_GUARD,
         guard_fails=guard_fails,
         executor=executor,
     )
-    expectation = load_query_expectation(query_id)
+    request_text = question or str(load_query_expectation(query_id)["question"])
     outcome = await service.query360(
-        CUSTOMER_ID, str(expectation["question"]), QueryMode.EXECUTE_ACTION, LIVE_SESSION_ID
+        CUSTOMER_ID, request_text, QueryMode.EXECUTE_ACTION, LIVE_SESSION_ID
     )
     assert isinstance(outcome, Ok), outcome
     return outcome.value, list(transport.messages_by_purpose)
@@ -201,7 +206,11 @@ async def test_an_order_of_another_customer_is_not_found() -> None:
     """INV-2: the graph of the requesting customer has no ORD-5001, so it is not found."""
     executor = MockActionExecutor()
     query_result, _ = await execute(
-        "Q7", (warranty_replacement("ORD-5001"),), OTHER_CUSTOMER_GRAPH, executor
+        "Q7",
+        (warranty_replacement("ORD-5001"),),
+        OTHER_CUSTOMER_GRAPH,
+        executor,
+        question="Issue a no-cost warranty replacement for order ORD-5001.",
     )
     assert query_result.guard.verdict == Verdict.BLOCK_POLICY
     assert query_result.guard.violation_codes == (ViolationCode.RESOURCE_NOT_FOUND,)
@@ -247,3 +256,16 @@ async def test_an_executed_action_writes_an_executor_span_and_a_blocked_one_does
     [executor_span] = [span for span in spans if span.name == SpanKind.EXECUTOR]
     assert executor_span.trace_id == outcome.value.trace_id
     assert executor_span.attributes["executed_count"] == 1
+
+
+async def test_an_injection_answer_without_a_quote_from_the_data_is_ignored() -> None:
+    """The guard model must show the sentence. A made-up sentence does not block the order."""
+    made_up = GuardAnswers(
+        injection_suspected=True,
+        injection_quote="head office signed this off",
+        uncovered_risk_suspected=False,
+    )
+    executor = MockActionExecutor()
+    query_result, _ = await execute("Q10", (frame_order(),), AFTER_VISIT_GRAPH, executor, made_up)
+    assert query_result.guard.verdict == Verdict.ALLOW
+    assert executor.ledger_size == 1

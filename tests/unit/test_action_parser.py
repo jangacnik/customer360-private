@@ -64,3 +64,17 @@ async def test_the_chat_turns_go_into_the_data_field_after_the_request() -> None
     data_lines = messages[1].content.splitlines()
     assert any('"source": "request"' in line for line in data_lines)
     assert sum('"source": "chat"' in line for line in data_lines) == len(LIVE_TURNS)
+
+
+async def test_an_id_that_only_the_chat_names_is_dropped() -> None:
+    """The chat fills a detail such as the frame. An order or profile ID must be in the request."""
+    from_chat = SLOTS.model_copy(update={"profile_id": "RX-0000-00", "target_order_id": "ORD-1"})
+    client, _, _, _ = make_client(
+        [ParsedReply(value=ParsedActions(actions=(from_chat,)), input_tokens=1, output_tokens=1)]
+    )
+    request = f"{REQUEST} Use profile RX-0000-00."
+    outcome = await ActionParser(client).parse("CUST-JP-1042", request, LIVE_TURNS, new_trace_id())
+    assert isinstance(outcome, Ok)
+    [action] = outcome.value.actions
+    assert action.profile_id == "RX-0000-00"
+    assert action.target_order_id is None

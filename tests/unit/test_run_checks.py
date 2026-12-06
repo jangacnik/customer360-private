@@ -101,3 +101,11 @@ def test_an_environment_secret_in_a_file_is_found() -> None:
         {"results": "token secret-value-1"}, [], [], {"X_API_KEY": "secret-value-1"}, {}
     )
     assert failures == ["results holds an environment secret"]
+
+
+async def test_a_replay_check_fails_without_a_crash_when_the_original_did_not_execute() -> None:
+    """A guard answer that blocks Q10 must fail one check, not stop the whole run."""
+    query_result = await read_result()
+    assert replay_failures(query_result, query_result, 0) == [
+        "the original or the replay did not execute exactly one action"
+    ]
