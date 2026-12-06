@@ -19,6 +19,17 @@ cp .env.example .env   # fill in the values
 
 `.env.example` lists every variable, with no values. Set at least `LLM_API_KEY`, `PII_HASH_KEY`, the five `MODEL_*` names and the Cognee storage paths. Use short absolute paths on Windows.
 
+### Cognee improve() stages
+
+`distill_session` calls `improve()` on a cleaned derived session (see `DESIGN.md`, section 4). Only `persist_session_qa` may run. Cognee cannot disable it, because skipping it would lose session data. Disable the other 8 stages in `.env`, as one comma-separated line with no spaces:
+
+```
+IMPROVE_AUTO_ENABLED=false
+IMPROVE_STAGES_DISABLED=feedback_weights,persist_agent_traces,extract_agent_context,distill_sessions,update_user_preferences,build_truth_subspace,review_conflicts,global_context_index
+```
+
+If you leave `IMPROVE_STAGES_DISABLED` empty, `distill_sessions` and `update_user_preferences` run. They write Cognee's own lessons and inferred preferences into permanent memory, without provenance. Guards and retrieval ignore those nodes, but the brief's design rule is broken.
+
 ## Run
 
 ```bash
