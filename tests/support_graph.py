@@ -11,16 +11,21 @@ from cognee.modules.graph.utils.get_graph_from_model import get_graph_from_model
 from customer360.adapters.redaction import Redactor
 from customer360.datapoints.base import CustomerScopedDataPoint
 from customer360.domain.catalog import CatalogEntry
+from customer360.domain.contract.traits import TraitRecord
 from customer360.domain.read_facts import ReadFacts
 from customer360.domain.records import SourceRecord
 from customer360.domain.result import Err, Ok
 from customer360.domain.time_reference import RelativeOffset
 from customer360.domain.vocabulary import (
     FulfilmentState,
+    SourceType,
+    Speaker,
     SubscriptionStatus,
     TimeDirection,
     TimeReferenceKind,
     TimeUnit,
+    TraitCategory,
+    TraitStatus,
 )
 from customer360.ingestion.event_mapping import (
     GraphBuild,
@@ -129,9 +134,10 @@ ALL_RECORDS = ingest([*EVENTS["step_1"][:21], *EVENTS["step_7"]])
 def build_graph(
     ingested: list[IngestedRecord] = STEP_ONE,
     resolutions: dict[str, str] | None = None,
+    traits: Sequence[TraitRecord] = (),
 ) -> GraphBuild:
     outcome = map_records_to_graph(
-        ingested, RESOLUTIONS if resolutions is None else resolutions, CATALOG
+        ingested, RESOLUTIONS if resolutions is None else resolutions, CATALOG, traits
     )
     match outcome:
         case Ok(value=graph):
@@ -164,3 +170,26 @@ def typed_node[NodeType: CustomerScopedDataPoint](
     node = node_by_business_id(graph)[business_id]
     assert type(node) is node_type
     return node
+
+
+def make_sample_trait(trait_id: str, trait_key: str, source_type: SourceType) -> TraitRecord:
+    is_agent = source_type == SourceType.AGENT_SUGGESTED
+    return TraitRecord(
+        trait_id=trait_id,
+        customer_id=CUSTOMER_ID,
+        trait_key=trait_key,
+        category=TraitCategory.RECOMMENDATION if is_agent else TraitCategory.PREFERENCE,
+        status=TraitStatus.SUGGESTION if is_agent else TraitStatus.PREFERENCE,
+        value={"bridge": ["keyhole", "saddle"]},
+        source_type=source_type,
+        speaker=Speaker.AGENT if is_agent else Speaker.CUSTOMER,
+        source_ref="SESSION-LINE-88#2",
+        observed_at=datetime.fromisoformat("2026-11-18T10:02:00+09:00"),
+        recorded_at=RECORDED_AT,
+    )
+
+
+SAMPLE_TRAITS = (
+    make_sample_trait("TRAIT-A", "frame_preference", SourceType.USER_REPORTED),
+    make_sample_trait("TRAIT-B", "plano_blue_light_suggestion", SourceType.AGENT_SUGGESTED),
+)

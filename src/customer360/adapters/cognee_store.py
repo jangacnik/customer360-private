@@ -20,6 +20,7 @@ from cognee.tasks.storage.add_data_points import add_data_points
 
 from customer360.datapoints.base import CustomerScopedDataPoint
 from customer360.domain.contract.base import ContractModel
+from customer360.domain.session import ImproveSummary
 
 BUSINESS_ID_PROPERTY = "business_id"
 
@@ -74,6 +75,16 @@ class CogneeStore:
         async with set_database_global_context_variables(scope.dataset_id, scope.user_id):
             entries = await get_session(session_id=session_key)
         return tuple(str(entry.answer) for entry in entries)
+
+    async def improve_session(self, customer_id: str, session_key: str) -> ImproveSummary:
+        """Run improve() on one session. Only the stages that the environment allows will run."""
+        await self._scope_for(customer_id)
+        outcome = await cognee.improve(
+            dataset=dataset_name_for(customer_id), session_ids=[session_key]
+        )
+        return ImproveSummary(
+            stage_statuses={str(stage.stage): str(stage.status) for stage in outcome.stages}
+        )
 
     async def read_graph(self, customer_id: str) -> StoredGraph:
         scope = await self._scope_for(customer_id)

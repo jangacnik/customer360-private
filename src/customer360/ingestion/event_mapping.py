@@ -5,6 +5,7 @@ its language and a LASIK date. The mapping builds the whole graph of one custome
 records so far, so a re-ingest gives the same nodes and the same edges.
 """
 
+import json
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime
 from typing import assert_never, cast
@@ -28,8 +29,10 @@ from customer360.datapoints.entities import (
     Ticket,
 )
 from customer360.datapoints.events import RefundEvent, SubscriptionStatusEvent
+from customer360.datapoints.trait import CustomerTrait
 from customer360.domain.catalog import CatalogEntry
 from customer360.domain.contract.base import ContractModel
+from customer360.domain.contract.traits import TraitRecord
 from customer360.domain.read_facts import ReadFacts
 from customer360.domain.records import (
     ChatTranscriptRecord,
@@ -396,6 +399,27 @@ def contribute_status_event(
     return contribution
 
 
+def contribute_trait(trait: TraitRecord) -> Contribution:
+    """A distilled trait is a node of its customer. The node keeps the provenance of the trait."""
+    node = NodeDraft(
+        node_type=CustomerTrait,
+        business_id=trait.trait_id,
+        observed_at=trait.observed_at,
+        recorded_at=trait.recorded_at,
+        attributes={
+            "trait_key": trait.trait_key,
+            "category": trait.category,
+            "status": trait.status,
+            "value_json": json.dumps(dict(trait.value), sort_keys=True, ensure_ascii=False),
+            "source_type": trait.source_type,
+            "speaker": trait.speaker,
+            "source_ref": trait.source_ref,
+        },
+    )
+    link = make_link(EdgeRelation.HAS_TRAIT, trait.customer_id, trait.trait_id)
+    return Contribution(nodes=(node,), links=(link,))
+
+
 def contribute(
     ingested: IngestedRecord,
     order_by_chat_id: Mapping[str, str],
@@ -523,8 +547,10 @@ def map_records_to_graph(
     ingested: Sequence[IngestedRecord],
     resolutions: Mapping[str, str],
     catalog: Mapping[str, CatalogEntry],
+    traits: Sequence[TraitRecord] = (),
 ) -> Result[GraphBuild, MappingError]:
     customer_ids = {item.record.customer_id for item in ingested}
+    customer_ids |= {trait.customer_id for trait in traits}
     if not customer_ids:
         return Err(error=MissingCustomerProfile())
     if len(customer_ids) > 1:
@@ -532,6 +558,7 @@ def map_records_to_graph(
     (customer_id,) = customer_ids
     order_by_chat_id = find_orders_of_chats(ingested, resolutions)
     contributions = [contribute(item, order_by_chat_id, catalog) for item in ingested]
+    contributions.extend(contribute_trait(trait) for trait in traits)
     match merge_node_drafts(node for item in contributions for node in item.nodes):
         case Err(error=error):
             return Err(error=error)

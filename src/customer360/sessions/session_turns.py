@@ -7,20 +7,33 @@ graph.
 """
 
 import re
+import time
 from collections.abc import Mapping
 from typing import Protocol
 
 from pydantic import TypeAdapter
 
+from customer360.adapters.clock import Clock
 from customer360.adapters.redaction import Redactor
 from customer360.adapters.validation import validate_data, validate_json_text
 from customer360.domain.catalog import CatalogEntry
 from customer360.domain.contract.base import ContractModel
 from customer360.domain.result import Err, Ok, Result
 from customer360.domain.session import RawSessionTurn, SessionTurn
+from customer360.domain.span import (
+    Span,
+    SpanAttributeValue,
+    SpanSink,
+    TraceId,
+    new_span_id,
+    new_trace_id,
+)
+from customer360.domain.vocabulary import SpanKind
 
 RAW_TURN_ADAPTER: TypeAdapter[RawSessionTurn] = TypeAdapter(RawSessionTurn)
 SESSION_TURN_ADAPTER: TypeAdapter[SessionTurn] = TypeAdapter(SessionTurn)
+MILLISECONDS_PER_SECOND = 1000
+MAX_TURN_NUMBER_DIGITS = 6  # a turn number this short cannot hold a phone number
 
 
 class SessionEntryStore(Protocol):
@@ -55,10 +68,14 @@ class SessionTurnService:
         store: SessionEntryStore,
         redactor: Redactor,
         catalog: Mapping[str, CatalogEntry],
+        trace_sink: SpanSink,
+        clock: Clock,
     ) -> None:
         self._store = store
         self._redactor = redactor
         self._catalog = catalog
+        self._trace_sink = trace_sink
+        self._clock = clock
 
     async def record_session_turn(
         self, customer_id: str, session_id: str, raw_turn: Mapping[str, object]
@@ -68,7 +85,9 @@ class SessionTurnService:
                 return Err(error=InvalidTurn(problems=problems.summary))
             case Ok(value=raw):
                 pass
-        if not re.fullmatch(rf"{re.escape(session_id)}#[0-9]+", raw.turn_ref):
+        if not re.fullmatch(
+            rf"{re.escape(session_id)}#[0-9]{{1,{MAX_TURN_NUMBER_DIGITS}}}", raw.turn_ref
+        ):
             return Err(error=InvalidTurnReference())
         turn = SessionTurn(
             turn_ref=raw.turn_ref,
@@ -81,14 +100,27 @@ class SessionTurnService:
                 for attachment in raw.attachments
             ),
         )
+        timer_start = time.perf_counter()
         await self._store.write_session_entry(
             customer_id, make_session_key(customer_id, session_id), turn.model_dump_json()
+        )
+        self._write_span(
+            SpanKind.SESSION_WRITE,
+            new_trace_id(),
+            timer_start,
+            {
+                "customer_id": customer_id,
+                "session_id": session_id,
+                "turn_ref": turn.turn_ref,
+                "speaker": turn.speaker.value,
+            },
         )
         return Ok(value=turn)
 
     async def read_session_turns(
-        self, customer_id: str, session_id: str
+        self, customer_id: str, session_id: str, trace_id: TraceId
     ) -> Result[tuple[SessionTurn, ...], InvalidTurn]:
+        timer_start = time.perf_counter()
         entries = await self._store.read_session_entries(
             customer_id, make_session_key(customer_id, session_id)
         )
@@ -99,4 +131,28 @@ class SessionTurnService:
                     turns.append(turn)
                 case Err(error=problems):
                     return Err(error=InvalidTurn(problems=problems.summary))
+        self._write_span(
+            SpanKind.SESSION_READ,
+            trace_id,
+            timer_start,
+            {"customer_id": customer_id, "session_id": session_id, "turn_count": len(turns)},
+        )
         return Ok(value=tuple(turns))
+
+    def _write_span(
+        self,
+        kind: SpanKind,
+        trace_id: TraceId,
+        timer_start: float,
+        attributes: Mapping[str, SpanAttributeValue],
+    ) -> None:
+        self._trace_sink.write(
+            Span(
+                trace_id=trace_id,
+                span_id=new_span_id(),
+                name=kind,
+                start_time=self._clock.now(),
+                duration_ms=round((time.perf_counter() - timer_start) * MILLISECONDS_PER_SECOND),
+                attributes=attributes,
+            )
+        )

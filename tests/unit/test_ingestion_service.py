@@ -27,6 +27,7 @@ from customer360.domain.vocabulary import (
     TimeReferenceKind,
     TimeUnit,
 )
+from customer360.ingestion.event_mapping import MissingCustomerProfile
 from customer360.ingestion.event_reading import EventReader
 from customer360.ingestion.ingestion_service import (
     CustomerMismatch,
@@ -34,7 +35,7 @@ from customer360.ingestion.ingestion_service import (
     IngestSummary,
 )
 from customer360.ingestion.record_parsing import UnknownRecordType
-from support_graph import CATALOG, CUSTOMER_ID, EVENTS, RECORDED_AT
+from support_graph import CATALOG, CUSTOMER_ID, EVENTS, RECORDED_AT, SAMPLE_TRAITS
 
 FIRST_CUSTOMER_RECORDS: list[dict[str, object]] = EVENTS["step_1"][:21]
 RAW_BY_ID = {str(raw["id"]): raw for raw in FIRST_CUSTOMER_RECORDS}
@@ -253,3 +254,40 @@ async def test_the_ingestion_span_holds_ids_and_counts_and_no_text() -> None:
     for span in ingestion_spans(spans):
         assert set(span.attributes) <= allowed
         assert span.attributes["customer_id"] == CUSTOMER_ID
+
+
+async def test_stored_traits_become_nodes_of_the_customer_graph() -> None:
+    """Brief 6.3: the distilled traits are the only source of truth for traits."""
+    service, store, _, _ = make_service()
+    await service.ingest_event(CUSTOMER_ID, RAW_BY_ID[CUSTOMER_ID])
+    outcome = await service.store_traits(CUSTOMER_ID, SAMPLE_TRAITS)
+    assert isinstance(outcome, Ok)
+    assert outcome.value.trait_count == 2
+    _, last_nodes = store.calls[-1]
+    assert {"TRAIT-A", "TRAIT-B"} <= business_ids(last_nodes)
+
+
+async def test_storing_the_same_traits_again_adds_no_node() -> None:
+    """INV-1: a second distill of the same session gives the same trait IDs and the same nodes."""
+    service, store, _, _ = make_service()
+    await service.ingest_event(CUSTOMER_ID, RAW_BY_ID[CUSTOMER_ID])
+    await service.store_traits(CUSTOMER_ID, SAMPLE_TRAITS)
+    await service.store_traits(CUSTOMER_ID, SAMPLE_TRAITS)
+    assert business_ids(store.calls[-1][1]) == business_ids(store.calls[-2][1])
+
+
+async def test_a_later_event_keeps_the_stored_traits_in_the_graph() -> None:
+    """Each event rebuilds the graph, so the traits must stay in it."""
+    service, store, _, _ = make_service()
+    await service.ingest_event(CUSTOMER_ID, RAW_BY_ID[CUSTOMER_ID])
+    await service.store_traits(CUSTOMER_ID, SAMPLE_TRAITS)
+    await service.ingest_event(CUSTOMER_ID, RAW_BY_ID["ORD-5001"])
+    assert {"TRAIT-A", "TRAIT-B", "ORD-5001"} <= business_ids(store.calls[-1][1])
+
+
+async def test_traits_of_a_customer_without_a_profile_are_an_error() -> None:
+    """The traits hang on the customer node, so the customer must be ingested first."""
+    service, store, _, _ = make_service()
+    outcome = await service.store_traits(CUSTOMER_ID, SAMPLE_TRAITS)
+    assert outcome == Err(error=MissingCustomerProfile())
+    assert store.calls == []

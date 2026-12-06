@@ -1,5 +1,6 @@
 """Session turns: the raw turn of the caller, and the redacted turn that we store."""
 
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Literal
 
@@ -43,3 +44,19 @@ class SessionTurn(ContractModel):
     speaker: Speaker
     text: str
     catalog_records: tuple[CatalogEntry, ...] = ()
+
+
+class DerivedTurn(ContractModel):
+    """A kept turn of the cleaned session that improve() reads, tagged with its trait keys."""
+
+    turn_ref: str
+    observed_at: datetime
+    speaker: Speaker
+    text: str
+    trait_keys: tuple[str, ...]
+
+
+class ImproveSummary(ContractModel):
+    """The status of each improve() stage, by name. Only persist_session_qa is meant to run."""
+
+    stage_statuses: Mapping[str, str]

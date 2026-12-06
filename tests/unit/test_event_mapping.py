@@ -1,5 +1,6 @@
 """Event mapping: records, read facts and resolutions become DataPoints and edges (DESIGN 2)."""
 
+import json
 from datetime import date, datetime
 
 from customer360.datapoints.entities import (
@@ -10,10 +11,13 @@ from customer360.datapoints.entities import (
     Ticket,
 )
 from customer360.datapoints.events import RefundEvent, SubscriptionStatusEvent
+from customer360.datapoints.trait import CustomerTrait
 from customer360.domain.read_facts import ReadFacts
 from customer360.domain.result import Err
 from customer360.domain.vocabulary import (
     FulfilmentState,
+    SourceType,
+    Speaker,
     SubscriptionStatus,
 )
 from customer360.ingestion.event_mapping import (
@@ -30,6 +34,7 @@ from support_graph import (
     FACTS_BY_RECORD_ID,
     RECORDED_AT,
     RESOLUTIONS,
+    SAMPLE_TRAITS,
     STEP_ONE,
     STEP_ONE_EDGES,
     STEP_SEVEN_EDGES,
@@ -167,3 +172,28 @@ def test_a_refund_links_to_the_order_of_a_return_chat_that_names_its_order() -> 
     assert ("ORD-5002", "RETURN_INITIATED", "RTN-101") in edges
     assert ("ORD-5002", "REFUNDED_BY", "RFD-882") in edges
     assert ("ORD-5001", "REFUNDED_BY", "RFD-882") not in edges
+
+
+def test_traits_become_nodes_linked_to_the_customer() -> None:
+    """Brief 6.3: the distilled traits are CustomerTrait nodes, the source of truth for traits."""
+    graph = build_graph(STEP_ONE, None, SAMPLE_TRAITS)
+    assert extract_edges(graph) == STEP_ONE_EDGES | {
+        (CUSTOMER_ID, "HAS_TRAIT", "TRAIT-A"),
+        (CUSTOMER_ID, "HAS_TRAIT", "TRAIT-B"),
+    }
+    trait = typed_node(graph, "TRAIT-A", CustomerTrait)
+    assert (trait.trait_key, trait.source_type, trait.speaker) == (
+        "frame_preference",
+        SourceType.USER_REPORTED,
+        Speaker.CUSTOMER,
+    )
+    assert trait.source_ref == "SESSION-LINE-88#2"
+    assert json.loads(trait.value_json) == {"bridge": ["keyhole", "saddle"]}
+    assert trait.observed_at == datetime.fromisoformat("2026-11-18T10:02:00+09:00")
+
+
+def test_a_trait_of_another_customer_is_an_error() -> None:
+    """INV-2: a graph holds the traits of one customer only."""
+    foreign_trait = SAMPLE_TRAITS[0].model_copy(update={"customer_id": "CUST-JP-2077"})
+    outcome = map_records_to_graph(STEP_ONE, RESOLUTIONS, CATALOG, (foreign_trait,))
+    assert outcome == Err(error=MixedCustomers())

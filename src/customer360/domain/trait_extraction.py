@@ -1,13 +1,10 @@
-"""What the LLM proposes from a session. Code sets the provenance and the final status."""
+"""What the LLM proposes from a session: a known trait key, the turn and the value.
 
-from typing import Annotated
-
-from pydantic import StringConstraints
+The LLM does not choose the category, the status or the provenance. Code sets them.
+"""
 
 from customer360.domain.contract.base import ContractModel
-from customer360.domain.vocabulary import TraitCategory, TraitStatus
-
-type TraitKeyText = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
+from customer360.domain.vocabulary import TraitKey
 
 
 class ExtractedValueField(ContractModel):
@@ -19,10 +16,8 @@ class ExtractedValueField(ContractModel):
 
 
 class ExtractedTrait(ContractModel):
-    trait_key: TraitKeyText
+    trait_key: TraitKey
     turn_ref: str
-    category: TraitCategory
-    status: TraitStatus
     value: tuple[ExtractedValueField, ...]
 
 

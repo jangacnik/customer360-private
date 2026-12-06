@@ -5,11 +5,14 @@ from pathlib import Path
 
 import pytest
 import pytest_asyncio
+from support_llm import STEP_TIME, RecordingSink
 
+from customer360.adapters.clock import FixedClock
 from customer360.adapters.cognee_store import CogneeStore
 from customer360.adapters.redaction import Redactor
 from customer360.domain.catalog import CatalogEntry
 from customer360.domain.result import Err, Ok
+from customer360.domain.span import new_trace_id
 from customer360.sessions.session_turns import SessionTurnService
 from support_graph import EVENTS, STEP_ONE, build_graph, ingest
 
@@ -32,7 +35,13 @@ async def store() -> CogneeStore:
 
 def make_service(store: CogneeStore) -> SessionTurnService:
     redactor = Redactor(hash_key="test-hash-key", secret_values=())
-    return SessionTurnService(store=store, redactor=redactor, catalog=CATALOG)
+    return SessionTurnService(
+        store=store,
+        redactor=redactor,
+        catalog=CATALOG,
+        trace_sink=RecordingSink(),
+        clock=FixedClock(STEP_TIME),
+    )
 
 
 async def test_live_turns_are_written_and_read_back_in_order(store: CogneeStore) -> None:
@@ -40,7 +49,7 @@ async def test_live_turns_are_written_and_read_back_in_order(store: CogneeStore)
     service = make_service(store)
     for turn in SESSIONS[LIVE_SESSION_ID]["turns"]:
         assert isinstance(await service.record_session_turn(CUSTOMER_ID, LIVE_SESSION_ID, turn), Ok)
-    match await service.read_session_turns(CUSTOMER_ID, LIVE_SESSION_ID):
+    match await service.read_session_turns(CUSTOMER_ID, LIVE_SESSION_ID, new_trace_id()):
         case Ok(value=turns):
             assert [turn.turn_ref for turn in turns] == [
                 "SESSION-GINZA-LIVE-99#1",
@@ -68,4 +77,6 @@ async def test_another_customer_cannot_read_the_session_of_a_customer(store: Cog
     """INV-2: the key holds the customer ID, so another customer reads nothing."""
     await store.add_graph(OTHER_CUSTOMER_ID, build_graph(EVENTS_OF_OTHER, {}).nodes)
     service = make_service(store)
-    assert await service.read_session_turns(OTHER_CUSTOMER_ID, LIVE_SESSION_ID) == Ok(value=())
+    assert await service.read_session_turns(
+        OTHER_CUSTOMER_ID, LIVE_SESSION_ID, new_trace_id()
+    ) == Ok(value=())

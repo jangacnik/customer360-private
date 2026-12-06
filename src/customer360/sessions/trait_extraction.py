@@ -6,6 +6,7 @@ a suggestion. A trait that names a turn that does not exist is dropped.
 """
 
 import hashlib
+import json
 from collections.abc import Mapping, Sequence
 from typing import assert_never
 
@@ -31,15 +32,16 @@ from customer360.domain.vocabulary import (
 
 TRAIT_ID_LENGTH = 16
 KNOWN_TRAIT_KEYS = ", ".join(key.value for key in TraitKey)
-TRAIT_KEY_BY_TEXT = {key.value: key for key in TraitKey}
 EXTRACTION_INSTRUCTIONS = (
-    "Read the session turns. Each line has a turn reference, the speaker and the text. "
-    "Write one trait for each durable fact about the customer's eyes, health, frames or daily "
-    "life, and for each idea that the agent suggests. Small talk gives no trait. "
-    f"Use one of these trait keys where one fits: {KNOWN_TRAIT_KEYS}. "
-    "Otherwise use a new key in lower case with underscores. "
+    "Read the session turns. Each line is a JSON object with a turn reference, the speaker and "
+    "the text. Write one trait for each durable fact about the customer's eyes, health, frames "
+    "or daily life, and for each idea that the agent suggests. Small talk gives no trait. "
+    f"Use only these trait keys: {KNOWN_TRAIT_KEYS}. "
+    "If no key fits a fact, write no trait for it. A fact gives one trait only. "
     "Give the turn reference of the turn where the fact is said. "
-    "Give a list of items, for example two bridge types, in the items of a value field."
+    "Put a list in the items of a value field, and write each item in lower case. "
+    f"The value of {TraitKey.FRAME_PREFERENCE.value} has the fields material, weight and bridge. "
+    "Each bridge type is one item of the field bridge."
 )
 
 
@@ -50,36 +52,37 @@ def make_trait_id(customer_id: str, trait_key: str, source_ref: str) -> str:
 
 
 def render_turns(turns: Sequence[SessionTurn]) -> str:
-    return "\n".join(f"{turn.turn_ref} [{turn.speaker.value}] {turn.text}" for turn in turns)
+    """One JSON object per line. A newline in a text is escaped, so a turn cannot fake another."""
+    return "\n".join(
+        json.dumps(
+            {"turn_ref": turn.turn_ref, "speaker": turn.speaker.value, "text": turn.text},
+            ensure_ascii=False,
+        )
+        for turn in turns
+    )
 
 
 def choose_source_type(speaker: Speaker) -> SourceType:
+    """Only a customer turn is a customer report. A turn of a session is never system verified."""
     match speaker:
         case Speaker.CUSTOMER:
             return SourceType.USER_REPORTED
-        case Speaker.AGENT | Speaker.STAFF:
+        case Speaker.AGENT | Speaker.STAFF | Speaker.SYSTEM:
             return SourceType.AGENT_SUGGESTED
-        case Speaker.SYSTEM:
-            return SourceType.SYSTEM_VERIFIED
         case _:
             assert_never(speaker)
 
 
 def choose_category_and_status(
-    extracted: ExtractedTrait, source_type: SourceType
+    trait_key: TraitKey, source_type: SourceType
 ) -> tuple[TraitCategory, TraitStatus]:
-    """The vocabulary decides for a known key. An agent suggestion is always a suggestion."""
-    known_key = TRAIT_KEY_BY_TEXT.get(extracted.trait_key)
-    if known_key is None:
-        category, status = extracted.category, extracted.status
-    else:
-        category, status = trait_category_and_status(known_key)
+    """The vocabulary decides. An agent suggestion is always a suggestion. Nobody else suggests."""
+    category, status = trait_category_and_status(trait_key)
     match source_type:
         case SourceType.AGENT_SUGGESTED:
             return category, TraitStatus.SUGGESTION
         case SourceType.USER_REPORTED | SourceType.SYSTEM_VERIFIED:
-            has_no_suggestion = status != TraitStatus.SUGGESTION
-            return category, status if has_no_suggestion else TraitStatus.PREFERENCE
+            return category, status if status != TraitStatus.SUGGESTION else TraitStatus.PREFERENCE
         case _:
             assert_never(source_type)
 
@@ -88,7 +91,7 @@ def build_value(fields: Sequence[ExtractedValueField]) -> Mapping[str, JsonValue
     value: dict[str, JsonValue] = {}
     for field in fields:
         if field.items:
-            value[field.name] = list(field.items)
+            value[field.name] = [item.strip().lower() for item in field.items]
         elif field.text is not None:
             value[field.name] = field.text
     return value
@@ -132,14 +135,14 @@ class TraitExtractor:
             if turn is None:
                 continue
             source_type = choose_source_type(turn.speaker)
-            category, status = choose_category_and_status(extracted, source_type)
-            trait_id = make_trait_id(customer_id, extracted.trait_key, turn.turn_ref)
+            category, status = choose_category_and_status(extracted.trait_key, source_type)
+            trait_id = make_trait_id(customer_id, extracted.trait_key.value, turn.turn_ref)
             traits.setdefault(
                 trait_id,
                 TraitRecord(
                     trait_id=trait_id,
                     customer_id=customer_id,
-                    trait_key=extracted.trait_key,
+                    trait_key=extracted.trait_key.value,
                     category=category,
                     status=status,
                     value=build_value(extracted.value),
