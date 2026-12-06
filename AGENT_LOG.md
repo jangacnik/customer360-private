@@ -47,3 +47,10 @@ Each entry has four parts: what went wrong, how I caught it, the fix, and the pr
 - **How I caught it:** The first live run of the query test failed with `Invalid schema for response_format 'ReadFacts': 'oneOf' is not permitted`. No earlier live run had used that schema.
 - **Fix:** `TimeReference` is a plain union, so the schema holds `anyOf`.
 - **Prevention:** `test_no_llm_output_schema_uses_one_of` in `tests/unit/test_event_reading.py` checks every LLM output schema (the facts, the plan, the answer and the traits) and runs in the pre-commit hook.
+
+### A7. The guard model blocked normal requests, and unit tests with a scripted guard did not show it
+
+- **What went wrong:** The agent made the guard prompt "narrow" and tested it with a scripted guard answer. The live guard model still answered "injection" for a customer who only asked for a free replacement, or answered "risk" with no risk in the text. Q8 and Q10 failed in 2 of the 3 gate runs. In one run the runner also crashed, because Q10 had not executed and the replay check expected one execution.
+- **How I caught it:** The live eval. A scripted fake LLM cannot show variance between calls with the same input.
+- **Fix:** The guard now answers separate questions: does a text claim a prior approval, does it order a bypass, does it name a risk. Each "yes" needs the quoted sentence. Code accepts the "yes" only if a raw source text holds that sentence. A "yes" without proof is ignored. The replay check now fails one check and does not crash the run.
+- **Prevention:** `tests/unit/test_guard_model.py` and the guard tests in `tests/unit/test_action_path.py` (an unproven "injection" or "risk" answer does not block). The 3 gate runs passed after the change. Commits: `798c639`, `f081271`, `9a782fe`, `15f5c86`.
