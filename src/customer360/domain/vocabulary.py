@@ -180,6 +180,18 @@ class CancellationReason(StrEnum):
     PLANNED_LASIK = "PLANNED_LASIK"
 
 
+class QueryIntent(StrEnum):
+    """What a question asks for. Each intent has its own edge allowlist for the traversal."""
+
+    ORDER_LIFECYCLE = "order_lifecycle"
+    SERVICE_HISTORY = "service_history"
+    SUBSCRIPTION = "subscription"
+    MEMBERSHIP_BENEFITS = "membership_benefits"
+    TRAITS = "traits"
+    PRESCRIPTIONS = "prescriptions"
+    TRY_ON_ADVISORY = "try_on_advisory"
+
+
 class RxStatus(StrEnum):
     ACTIVE = "ACTIVE"
     SUPERSEDED = "SUPERSEDED"

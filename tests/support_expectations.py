@@ -1,6 +1,6 @@
 """The expectations of expected_results.yaml as test helpers: wildcards, caps and claim matching."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import cast
 
@@ -56,3 +56,24 @@ def claim_patterns(
     )
     claims = expect["claims"]
     return claims["must_include"], claims.get("must_not_include", [])
+
+
+def node_patterns(query_id: str) -> Mapping[str, object]:
+    """The `nodes` expectation of one query: must_include, must_not_visit and max_count."""
+    raw_expect = load_query_expectation(query_id)["expect"]
+    return cast("Mapping[str, Mapping[str, object]]", raw_expect).get("nodes", {})
+
+
+def node_failures(visited: Collection[str], expectation: Mapping[str, object]) -> list[str]:
+    must_include = cast("Sequence[str]", expectation.get("must_include", []))
+    must_not_visit = cast("Sequence[str]", expectation.get("must_not_visit", []))
+    max_count = cast("int | None", expectation.get("max_count"))
+    failures = [
+        f"missing {business_id}" for business_id in must_include if business_id not in visited
+    ]
+    failures.extend(
+        f"visited {business_id}" for business_id in must_not_visit if business_id in visited
+    )
+    if max_count is not None and len(visited) > max_count:
+        failures.append(f"{len(visited)} nodes, at most {max_count}")
+    return failures
