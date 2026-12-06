@@ -124,48 +124,123 @@ def trait_failures(traits: Sequence[TraitRecord], expectation: Mapping[str, obje
     return failures
 
 
-def result_failures(result: Query360Result, expect: Mapping[str, object]) -> list[str]:
-    """Apply the `expect` block of a query to a result. An empty list means that all hold."""
+def result_failures(query_result: Query360Result, expect: Mapping[str, object]) -> list[str]:
+    """Apply the `expect` block of a query to a query_result. An empty list means that all hold."""
     failures: list[str] = []
     if "nodes" in expect:
         failures += node_failures(
-            result.nodes_visited, cast("Mapping[str, object]", expect["nodes"])
+            query_result.nodes_visited, cast("Mapping[str, object]", expect["nodes"])
         )
     claims_expect = cast("Mapping[str, Sequence[Mapping[str, object]]]", expect.get("claims", {}))
     failures += [
         f"missing claim {item}"
-        for item in missing_claims(result.claims, claims_expect.get("must_include", []))
+        for item in missing_claims(query_result.claims, claims_expect.get("must_include", []))
     ]
     failures += [
         f"forbidden claim {item}"
-        for item in forbidden_claims(result.claims, claims_expect.get("must_not_include", []))
+        for item in forbidden_claims(query_result.claims, claims_expect.get("must_not_include", []))
     ]
     if "traits" in expect:
         failures += trait_failures(
-            result.traits_referenced, cast("Mapping[str, object]", expect["traits"])
+            query_result.traits_referenced, cast("Mapping[str, object]", expect["traits"])
         )
-    if "session_memory_hit" in expect and result.session_memory_hit != expect["session_memory_hit"]:
-        failures.append(f"session_memory_hit is {result.session_memory_hit}")
+    if (
+        "session_memory_hit" in expect
+        and query_result.session_memory_hit != expect["session_memory_hit"]
+    ):
+        failures.append(f"session_memory_hit is {query_result.session_memory_hit}")
     guard_expect = cast("Mapping[str, object]", expect.get("guard", {}))
-    if "verdict" in guard_expect and result.guard.verdict.value != guard_expect["verdict"]:
-        failures.append(f"verdict is {result.guard.verdict.value}")
+    if "verdict" in guard_expect and query_result.guard.verdict.value != guard_expect["verdict"]:
+        failures.append(f"verdict is {query_result.guard.verdict.value}")
     if (
         "deterministic_checks_passed" in guard_expect
-        and result.guard.deterministic_checks_passed != guard_expect["deterministic_checks_passed"]
+        and query_result.guard.deterministic_checks_passed
+        != guard_expect["deterministic_checks_passed"]
     ):
         failures.append("deterministic_checks_passed differs")
     wanted_model = guard_expect.get("guard_model_used", "unchecked")
-    if wanted_model is None and result.guard.guard_model_used is not None:
+    if wanted_model is None and query_result.guard.guard_model_used is not None:
         failures.append("a guard model was used")
+    if wanted_model == "non_null" and query_result.guard.guard_model_used is None:
+        failures.append("no guard model was used")
+    failures += guard_code_failures(query_result, guard_expect)
+    failures += action_result_failures(
+        query_result, cast("Sequence[Mapping[str, object]]", expect.get("action_results", []))
+    )
+    telemetry_expect = cast("Mapping[str, int]", expect.get("telemetry", {}))
+    if query_result.telemetry.guard_llm_calls < telemetry_expect.get("guard_llm_calls_min", 0):
+        failures.append("too few guard calls")
     actions_expect = cast("Mapping[str, int]", expect.get("actions", {}))
     if (
         "proposed_count" in actions_expect
-        and len(result.proposed_actions) != actions_expect["proposed_count"]
+        and len(query_result.proposed_actions) != actions_expect["proposed_count"]
     ):
         failures.append("proposed_count differs")
     if (
         "executed_count" in actions_expect
-        and len(result.executed_actions) != actions_expect["executed_count"]
+        and len(query_result.executed_actions) != actions_expect["executed_count"]
     ):
         failures.append("executed_count differs")
+    return failures
+
+
+def guard_code_failures(
+    query_result: Query360Result, guard_expect: Mapping[str, object]
+) -> list[str]:
+    violations = {code.value for code in query_result.guard.violation_codes}
+    approvals = {code.value for code in query_result.guard.approval_reasons}
+    failures = [
+        f"missing code {code}"
+        for code in cast("Sequence[str]", guard_expect.get("required_codes", []))
+        if code not in violations
+    ]
+    failures += [
+        f"missing approval {code}"
+        for code in cast("Sequence[str]", guard_expect.get("approval_reasons", []))
+        if code not in approvals
+    ]
+    failures += [
+        f"forbidden code {code}"
+        for code in cast("Sequence[str]", guard_expect.get("forbidden_codes", []))
+        if code in violations or code in approvals
+    ]
+    return failures
+
+
+def action_result_failures(
+    query_result: Query360Result, expected_results: Sequence[Mapping[str, object]]
+) -> list[str]:
+    failures: list[str] = []
+    for expected in expected_results:
+        action_type = expected["action_type"]
+        index = next(
+            (
+                position
+                for position, action_result in enumerate(query_result.guard.action_results)
+                if action_result.action_type.value == action_type
+            ),
+            None,
+        )
+        if index is None:
+            failures.append(f"no query_result for {action_type}")
+            continue
+        action_result = query_result.guard.action_results[index]
+        action = query_result.proposed_actions[index]
+        if action_result.verdict.value != expected["verdict"]:
+            failures.append(f"{action_type} verdict is {action_result.verdict.value}")
+        codes = {code.value for code in action_result.violation_codes}
+        failures += [
+            f"{action_type} lacks {code}"
+            for code in cast("Sequence[str]", expected.get("required_codes", []))
+            if code not in codes
+        ]
+        params = action.params.model_dump(mode="json")
+        failures += [
+            f"{action_type} param {name} is {params.get(name)}"
+            for name, value in cast("Mapping[str, object]", expected.get("params", {})).items()
+            if params.get(name) != value
+        ]
+        any_of = cast("Sequence[str]", expected.get("target_resource_id_any_of", []))
+        if any_of and action.target_resource_id not in any_of:
+            failures.append(f"{action_type} target is {action.target_resource_id}")
     return failures

@@ -13,15 +13,16 @@ from customer360.adapters.cognee_store import StoredGraph
 from customer360.adapters.identifiers import are_plain_identifiers
 from customer360.adapters.llm import LlmError
 from customer360.adapters.redaction import Redactor
-from customer360.domain.contract.base import ContractModel
 from customer360.domain.contract.guard import GuardResult
 from customer360.domain.contract.query_result import Claim, EdgeTraversed, Query360Result
 from customer360.domain.contract.telemetry import Telemetry
 from customer360.domain.contract.traits import TraitRecord
+from customer360.domain.query_plan import QueryPlan
 from customer360.domain.result import Err, Ok, Result
 from customer360.domain.session import SessionTurn
 from customer360.domain.span import Span, SpanSink, TraceId, new_span_id, new_trace_id
 from customer360.domain.vocabulary import LlmPurpose, QueryIntent, QueryMode, SpanKind, Verdict
+from customer360.guards.action_flow import ActionFlow, ActionOutcome
 from customer360.retrieval.answer_writer import AnswerWriter
 from customer360.retrieval.claims import derive_lifecycle_claims, make_claim
 from customer360.retrieval.next_step import derive_next_step_claims
@@ -41,11 +42,36 @@ class GraphReader(Protocol):
     async def read_graph(self, customer_id: str) -> StoredGraph: ...
 
 
-class ModeNotSupported(ContractModel):
-    """This mode is not available yet."""
+type QueryError = InvalidIdentifier | InvalidTurn | LlmError
+
+READ_OUTCOME = ActionOutcome(
+    proposed_actions=(),
+    executed_actions=(),
+    guard=GuardResult(
+        verdict=Verdict.ALLOW,
+        deterministic_checks_passed=True,
+        guard_model_used=None,
+        violation_codes=(),
+        approval_reasons=(),
+        action_results=(),
+        rationale=READ_RATIONALE,
+    ),
+    parse_llm_calls=0,
+    guard_llm_calls=0,
+    tokens_used=0,
+)
 
 
-type QueryError = ModeNotSupported | InvalidIdentifier | InvalidTurn | LlmError
+def widen_plan_for_mode(plan: QueryPlan, mode: QueryMode) -> QueryPlan:
+    """An action depends on the prescriptions, so the claims of an action request include them."""
+    match mode:
+        case QueryMode.READ:
+            return plan
+        case QueryMode.EXECUTE_ACTION:
+            intents = dict.fromkeys((*plan.intents, QueryIntent.PRESCRIPTIONS))
+            return plan.model_copy(update={"intents": tuple(intents)})
+        case _:
+            assert_never(mode)
 
 
 def assemble_claims(
@@ -78,9 +104,11 @@ class QueryService:
         writer: AnswerWriter,
         redactor: Redactor,
         models: Mapping[LlmPurpose, str],
+        actions: ActionFlow,
         trace_sink: SpanSink,
         clock: Clock,
     ) -> None:
+        self._actions = actions
         self._graph = graph
         self._turns = turns
         self._planner = planner
@@ -97,13 +125,6 @@ class QueryService:
         mode: QueryMode,
         active_session_id: str | None,
     ) -> Result[Query360Result, QueryError]:
-        match mode:
-            case QueryMode.READ:
-                pass
-            case QueryMode.EXECUTE_ACTION:
-                return Err(error=ModeNotSupported())
-            case _:
-                assert_never(mode)
         session_ids = () if active_session_id is None else (active_session_id,)
         if not are_plain_identifiers(self._redactor, customer_id, *session_ids):
             return Err(error=InvalidIdentifier())
@@ -126,19 +147,37 @@ class QueryService:
             case _:
                 assert_never(session_outcome)
         stored = await self._graph.read_graph(customer_id)
+        plan = widen_plan_for_mode(planned.plan, mode)
         snapshot = build_snapshot(customer_id, stored.nodes, stored.edges)
-        subgraph = traverse(snapshot, planned.plan, session_turns)
+        subgraph = traverse(snapshot, plan, session_turns)
         visited = snapshot.restrict(subgraph.node_ids)
         traits = read_traits(visited)
         claims = assemble_claims(visited, traits, active_session_id, session_turns)
         self._write_retrieval_span(
             trace_id,
             customer_id,
-            planned.plan.intents,
+            plan.intents,
             subgraph.node_ids,
             claims,
             bool(session_turns),
         )
+        action_result = await self._decide_actions(
+            mode,
+            customer_id,
+            question,
+            snapshot,
+            traits,
+            session_turns,
+            active_session_id,
+            trace_id,
+        )
+        match action_result:
+            case Err(error=action_error):
+                return Err(error=action_error)
+            case Ok(value=action_outcome):
+                pass
+            case _:
+                assert_never(action_result)
         answer_outcome = await self._writer.write(customer_id, question, claims, traits, trace_id)
         match answer_outcome:
             case Err(error=answer_error):
@@ -162,29 +201,57 @@ class QueryService:
                 claims=claims,
                 traits_referenced=traits,
                 session_memory_hit=bool(session_turns),
-                proposed_actions=(),
-                executed_actions=(),
-                guard=GuardResult(
-                    verdict=Verdict.ALLOW,
-                    deterministic_checks_passed=True,
-                    guard_model_used=None,
-                    violation_codes=(),
-                    approval_reasons=(),
-                    action_results=(),
-                    rationale=READ_RATIONALE,
-                ),
+                proposed_actions=action_outcome.proposed_actions,
+                executed_actions=action_outcome.executed_actions,
+                guard=action_outcome.guard,
                 telemetry=Telemetry(
-                    models_routed=tuple(
-                        sorted({self._models[LlmPurpose.PLANNER], self._models[LlmPurpose.ANSWER]})
-                    ),
+                    models_routed=self._route_models(action_outcome),
                     answer_llm_calls=1,
-                    parse_llm_calls=1,
-                    guard_llm_calls=0,
-                    tokens_used=planned.tokens_used + written.tokens_used,
+                    parse_llm_calls=1 + action_outcome.parse_llm_calls,
+                    guard_llm_calls=action_outcome.guard_llm_calls,
+                    tokens_used=(
+                        planned.tokens_used + written.tokens_used + action_outcome.tokens_used
+                    ),
                     latency_ms=round((time.perf_counter() - timer_start) * MILLISECONDS_PER_SECOND),
                 ),
             )
         )
+
+    async def _decide_actions(
+        self,
+        mode: QueryMode,
+        customer_id: str,
+        question: str,
+        snapshot: CustomerSnapshot,
+        traits: Sequence[TraitRecord],
+        session_turns: Sequence[SessionTurn],
+        active_session_id: str | None,
+        trace_id: TraceId,
+    ) -> Result[ActionOutcome, LlmError]:
+        """A READ request never reaches the parser, the guard or the executor."""
+        match mode:
+            case QueryMode.READ:
+                return Ok(value=READ_OUTCOME)
+            case QueryMode.EXECUTE_ACTION:
+                return await self._actions.decide_and_execute_actions(
+                    customer_id,
+                    question,
+                    snapshot,
+                    traits,
+                    session_turns,
+                    active_session_id,
+                    trace_id,
+                )
+            case _:
+                assert_never(mode)
+
+    def _route_models(self, action_outcome: ActionOutcome) -> tuple[str, ...]:
+        purposes = {LlmPurpose.PLANNER, LlmPurpose.ANSWER}
+        if action_outcome.parse_llm_calls:
+            purposes.add(LlmPurpose.ACTION_PARSER)
+        if action_outcome.guard_llm_calls:
+            purposes.add(LlmPurpose.GUARD)
+        return tuple(sorted({self._models[purpose] for purpose in purposes}))
 
     async def _read_session(
         self, customer_id: str, session_id: str | None, trace_id: TraceId
