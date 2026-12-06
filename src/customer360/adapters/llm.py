@@ -3,7 +3,6 @@
 import re
 import time
 from collections.abc import Awaitable, Callable, Mapping
-from enum import StrEnum
 from typing import Protocol, assert_never
 
 from openai import APIConnectionError, AsyncOpenAI, InternalServerError, RateLimitError
@@ -15,7 +14,12 @@ from customer360.adapters.redaction import Redactor
 from customer360.domain.contract.base import ContractModel
 from customer360.domain.result import Err, Ok, Result
 from customer360.domain.span import Span, SpanSink, TraceId, new_span_id
-from customer360.domain.vocabulary import LlmPurpose, span_kind_for_purpose
+from customer360.domain.vocabulary import (
+    LlmOutcome,
+    LlmPurpose,
+    MessageRole,
+    span_kind_for_purpose,
+)
 
 MAX_TRANSPORT_RETRIES = 3
 MAX_SCHEMA_REPAIRS = 1
@@ -27,11 +31,6 @@ DATA_START = f"<{DATA_TAG}>"
 DATA_END = f"</{DATA_TAG}>"
 DATA_TAG_PATTERN = re.compile(rf"<\s*/?\s*{DATA_TAG}\s*>", re.IGNORECASE)
 REMOVED_DELIMITER = "[delimiter removed]"
-
-
-class MessageRole(StrEnum):
-    SYSTEM = "system"
-    USER = "user"
 
 
 class LlmMessage(ContractModel):
@@ -84,13 +83,6 @@ type TransportOutcome[ValueType: BaseModel] = (
     ParsedReply[ValueType] | SchemaFailure | Refusal | TransportFailure
 )
 type LlmError = TransportExhausted | SchemaInvalidAfterRepair | LlmRefused
-
-
-class LlmOutcome(StrEnum):
-    OK = "ok"
-    SCHEMA_INVALID = "schema_invalid"
-    REFUSED = "refused"
-    TRANSPORT_EXHAUSTED = "transport_exhausted"
 
 
 class LlmTransport(Protocol):

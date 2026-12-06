@@ -191,3 +191,9 @@ def test_models_are_frozen() -> None:
     trait = make_trait()
     with pytest.raises(ValidationError):
         trait.trait_key = "other"  # type: ignore[misc]  # the test proves that assignment fails
+
+
+def test_trait_key_accepts_a_key_outside_the_known_vocabulary() -> None:
+    """Brief 5.2: trait_key is from the vocabulary where one fits; you may add others."""
+    trait = TraitRecord.model_validate({**make_trait().model_dump(), "trait_key": "contact_hours"})
+    assert trait.trait_key == "contact_hours"

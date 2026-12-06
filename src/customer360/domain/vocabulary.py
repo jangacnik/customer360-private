@@ -132,6 +132,18 @@ class LlmPurpose(StrEnum):
     GUARD = "guard"
 
 
+class MessageRole(StrEnum):
+    SYSTEM = "system"
+    USER = "user"
+
+
+class LlmOutcome(StrEnum):
+    OK = "ok"
+    SCHEMA_INVALID = "schema_invalid"
+    REFUSED = "refused"
+    TRANSPORT_EXHAUSTED = "transport_exhausted"
+
+
 class PiiKind(StrEnum):
     PHONE = "PHONE"
     EMAIL = "EMAIL"

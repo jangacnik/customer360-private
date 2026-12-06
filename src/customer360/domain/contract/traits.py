@@ -10,7 +10,6 @@ from customer360.domain.vocabulary import (
     SourceType,
     Speaker,
     TraitCategory,
-    TraitKey,
     TraitStatus,
 )
 
@@ -18,7 +17,7 @@ from customer360.domain.vocabulary import (
 class TraitRecord(ContractModel):
     trait_id: str
     customer_id: str
-    trait_key: TraitKey
+    trait_key: str
     category: TraitCategory
     status: TraitStatus
     value: Mapping[str, JsonValue]
