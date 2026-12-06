@@ -1,1 +1,42 @@
-"""Idempotency key: sha256 of the canonical action fields, first 32 hex characters."""
+"""Idempotency key: the exact formula of brief 5.3."""
+
+import hashlib
+import json
+
+from customer360.domain.contract import ActionParams
+from customer360.domain.vocabulary import ActionType
+
+IDEMPOTENCY_KEY_LENGTH = 32
+
+
+def canonical_json(params: ActionParams) -> str:
+    return json.dumps(
+        params.model_dump(mode="json"),
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+
+
+def make_idempotency_key(
+    *,
+    customer_id: str,
+    action_type: ActionType,
+    target_resource_id: str | None,
+    params: ActionParams,
+    active_session_id: str | None,
+) -> str:
+    """sha256(customer_id|action_type|target|canonical_json(params)|session), first 32 hex.
+
+    A null target or session is the empty string (the brief does not define null).
+    """
+    joined_fields = "|".join(
+        (
+            customer_id,
+            action_type.value,
+            target_resource_id or "",
+            canonical_json(params),
+            active_session_id or "",
+        )
+    )
+    return hashlib.sha256(joined_fields.encode("utf-8")).hexdigest()[:IDEMPOTENCY_KEY_LENGTH]
