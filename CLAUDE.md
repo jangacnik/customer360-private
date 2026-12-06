@@ -104,7 +104,7 @@ Read `.venv/Lib/site-packages/cognee/` for Cognee behaviour. Do not use web docs
 1. Before a change to more than 2 files, list the steps in the chat and wait for approval.
 2. Make small, targeted edits. Do not rewrite a whole file without a reason.
 3. If a requirement is not clear, ask. Do not guess. A point that `plan.md` does not settle is the user's decision.
-4. Only one agent writes to the tree at a time. After each commit, check `git log -1 --stat`.
+4. Only one agent writes to the tree at a time. Each phase has its own branch from `main`. Merge it with `git merge --no-ff` only after the user approves the phase gate. After each commit, check `git log -1 --stat`.
 5. Never commit with `-n` or `--no-verify`. Never squash.
 6. When the user, a test, a hook or a review catches an agent mistake, use the `agent-log-entry` skill. Make the fix in its own commit with the trailers `Caught-by: <user|hook|test|rules-reviewer|eval>` and `Agent-log: A<n>`.
 7. For each slice, write the failing tests first. Stop and show them to the user. Write the code only after the user approves the tests.
