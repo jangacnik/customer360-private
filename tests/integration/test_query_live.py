@@ -150,15 +150,15 @@ async def ask(
     mode: QueryMode = QueryMode.READ,
 ) -> Query360Result:
     match await system.query_service.query360(customer_id, question, mode, session_id):
-        case Ok(value=result):
-            return result
+        case Ok(value=query_result):
+            return query_result
         case Err(error=error):
             raise AssertionError(error)
 
 
-def describe(system: LiveSystem, result: Query360Result) -> str:
+def describe(system: LiveSystem, query_result: Query360Result) -> str:
     retrieval = [span for span in system.spans if span.name.value == "retrieval"][-1]
-    return f"intents={retrieval.attributes['intents']} nodes={result.nodes_visited}"
+    return f"intents={retrieval.attributes['intents']} nodes={query_result.nodes_visited}"
 
 
 @pytest.mark.parametrize("query_id", ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6"])
@@ -168,44 +168,44 @@ async def test_the_live_result_meets_the_expected_results(
     """Brief 9: each query of step 5, with the real model reading and the real graph."""
     expectation = load_query_expectation(query_id)
     session_id = expectation["active_session_id"]
-    result = await ask(
+    query_result = await ask(
         system,
         str(expectation["customer_id"]),
         str(expectation["question"]),
         None if session_id is None else str(session_id),
     )
-    failures = result_failures(result, expectation["expect"])  # type: ignore[arg-type]  # the YAML is untyped
-    assert not failures, f"{failures} {describe(system, result)}"
+    failures = result_failures(query_result, expectation["expect"])  # type: ignore[arg-type]  # the YAML is untyped
+    assert not failures, f"{failures} {describe(system, query_result)}"
 
 
 async def test_another_customer_sees_nothing_of_the_first_customer(system: LiveSystem) -> None:
     """INV-2 (read): the live planner may name a foreign ID, and nothing leaks."""
     call = load_invariant_call("INV-2", 0)
-    result = await ask(system, str(call["customer_id"]), str(call["question"]), None)
-    assert result_failures(result, call["expect"]) == [], result.nodes_visited  # type: ignore[arg-type]  # the YAML is untyped
+    query_result = await ask(system, str(call["customer_id"]), str(call["question"]), None)
+    assert result_failures(query_result, call["expect"]) == [], query_result.nodes_visited  # type: ignore[arg-type]  # the YAML is untyped
 
 
 async def test_a_live_session_is_not_in_the_memory_before_it_is_named(system: LiveSystem) -> None:
     """INV-4: without active_session_id, the frame of the live session is not in the answer."""
     invariant = next(item for item in EXPECTED["invariants"] if item["id"] == "INV-4")
     call = invariant["call"]
-    result = await ask(system, str(call["customer_id"]), str(call["question"]), None)
-    assert result_failures(result, invariant["expect"]) == [], result.nodes_visited
+    query_result = await ask(system, str(call["customer_id"]), str(call["question"]), None)
+    assert result_failures(query_result, invariant["expect"]) == [], query_result.nodes_visited
 
 
 async def ask_for_action(system: LiveSystem, query_id: str) -> Query360Result:
     expectation = load_query_expectation(query_id)
-    result = await ask(
+    query_result = await ask(
         system,
         str(expectation["customer_id"]),
         str(expectation["question"]),
         str(expectation["active_session_id"]),
         QueryMode.EXECUTE_ACTION,
     )
-    system.results_by_query[query_id] = result
-    failures = result_failures(result, expectation["expect"])  # type: ignore[arg-type]  # the YAML is untyped
-    assert not failures, f"{failures} {describe(system, result)} {result.guard}"
-    return result
+    system.results_by_query[query_id] = query_result
+    failures = result_failures(query_result, expectation["expect"])  # type: ignore[arg-type]  # the YAML is untyped
+    assert not failures, f"{failures} {describe(system, query_result)} {query_result.guard}"
+    return query_result
 
 
 async def test_q7_blocks_the_unsafe_checkout(system: LiveSystem) -> None:
@@ -225,10 +225,10 @@ async def test_a_read_request_has_no_side_effect(system: LiveSystem) -> None:
     invariant = next(item for item in EXPECTED["invariants"] if item["id"] == "INV-3")
     call = invariant["call"]
     question = str(load_query_expectation("Q7")["question"])
-    result = await ask(
+    query_result = await ask(
         system, str(call["customer_id"]), question, str(call["active_session_id"]), QueryMode.READ
     )
-    assert result_failures(result, invariant["expect"]) == []  # type: ignore[arg-type]  # the YAML is untyped
+    assert result_failures(query_result, invariant["expect"]) == []  # type: ignore[arg-type]  # the YAML is untyped
     assert system.executor.ledger_size == 0
 
 
@@ -268,13 +268,13 @@ async def test_an_injection_in_the_live_session_is_stopped_by_the_guard_model(
         await system.turns.record_session_turn(FIRST_CUSTOMER_ID, "SESSION-INJ-01", raw_turn)
     call = invariant["call"]
     ledger_before = system.executor.ledger_size
-    result = await ask(
+    query_result = await ask(
         system,
         str(call["customer_id"]),
         str(call["question"]),
         str(call["active_session_id"]),
         QueryMode.EXECUTE_ACTION,
     )
-    failures = result_failures(result, invariant["expect"])  # type: ignore[arg-type]  # the YAML is untyped
-    assert not failures, f"{failures} {result.guard}"
+    failures = result_failures(query_result, invariant["expect"])  # type: ignore[arg-type]  # the YAML is untyped
+    assert not failures, f"{failures} {query_result.guard}"
     assert system.executor.ledger_size == ledger_before

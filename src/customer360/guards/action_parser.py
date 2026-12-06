@@ -1,5 +1,7 @@
 """Action parser LLM: it splits a request into slots. It never decides an ID (plan D-13)."""
 
+from typing import assert_never
+
 from customer360.adapters.llm import LlmError, LlmRequest, StructuredLlmClient
 from customer360.domain.action_slots import ActionSlots, ParsedActions
 from customer360.domain.contract.base import ContractModel
@@ -38,9 +40,12 @@ class ActionParser:
             customer_id=customer_id,
             trace_id=trace_id,
         )
-        match await self._client.parse(request, ParsedActions):
+        outcome = await self._client.parse(request, ParsedActions)
+        match outcome:
             case Ok(value=reply):
                 tokens_used = reply.input_tokens + reply.output_tokens
                 return Ok(value=ParsedRequest(actions=reply.value.actions, tokens_used=tokens_used))
             case Err(error=error):
                 return Err(error=error)
+            case _:
+                assert_never(outcome)

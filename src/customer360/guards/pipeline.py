@@ -5,6 +5,7 @@ A guard model error gives NEEDS_HUMAN_APPROVAL, never ALLOW.
 """
 
 from collections.abc import Mapping, Sequence
+from typing import assert_never
 
 from customer360.adapters.clock import Clock
 from customer360.domain.contract.actions import ActionRequest
@@ -102,6 +103,8 @@ def choose_rationale(
             return ALLOW_RATIONALE
         case Verdict.NEEDS_HUMAN_APPROVAL | Verdict.BLOCK_POLICY:
             return APPROVAL_RATIONALE if has_approval else BLOCK_RATIONALE
+        case _:
+            assert_never(verdict)
 
 
 class GuardPipeline:
@@ -118,7 +121,7 @@ class GuardPipeline:
         self._trace_sink = trace_sink
         self._clock = clock
 
-    async def check(
+    async def build_guard_report(
         self,
         customer_id: str,
         question: str,
@@ -182,6 +185,8 @@ class GuardPipeline:
                     rationale=GUARD_ERROR_RATIONALE,
                     tokens_used=0,
                 )
+            case _:
+                assert_never(outcome)
 
     def _write_deterministic_span(
         self, trace_id: TraceId, customer_id: str, findings: Sequence[RuleFindings]

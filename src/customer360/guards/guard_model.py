@@ -5,6 +5,7 @@ It can only escalate. The text of the request and the session is delimited data 
 
 import json
 from collections.abc import Sequence
+from typing import assert_never
 
 from customer360.adapters.llm import LlmError, LlmRequest, StructuredLlmClient
 from customer360.domain.contract.actions import ActionRequest
@@ -80,9 +81,12 @@ class GuardModel:
             customer_id=customer_id,
             trace_id=trace_id,
         )
-        match await self._client.parse(request, GuardAnswers):
+        outcome = await self._client.parse(request, GuardAnswers)
+        match outcome:
             case Ok(value=reply):
                 tokens_used = reply.input_tokens + reply.output_tokens
                 return Ok(value=GuardAssessment(answers=reply.value, tokens_used=tokens_used))
             case Err(error=error):
                 return Err(error=error)
+            case _:
+                assert_never(outcome)

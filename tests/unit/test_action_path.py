@@ -17,9 +17,9 @@ from customer360.domain.vocabulary import (
 )
 from customer360.executor.mock_executor import MockActionExecutor
 from customer360.guards.guard_model import GuardAnswers
-from customer360.guards.rules import add_calendar_months
+from customer360.guards.rules import add_calendar_months, find_unverified_clinical_basis
 from support_expectations import load_query_expectation, result_failures
-from support_graph import ALL_RECORDS, build_graph, stored_graph_of
+from support_graph import ALL_RECORDS, STEP_ONE, build_graph, snapshot_of, stored_graph_of
 from support_query import (
     FIRST_CUSTOMER_GRAPH,
     LIVE_SESSION_ID,
@@ -91,17 +91,17 @@ async def execute(
     return outcome.value, list(transport.messages_by_purpose)
 
 
-def failures_of(result: Query360Result, query_id: str) -> list[str]:
+def failures_of(query_result: Query360Result, query_id: str) -> list[str]:
     expectation = load_query_expectation(query_id)
-    return result_failures(result, expectation["expect"])  # type: ignore[arg-type]  # YAML
+    return result_failures(query_result, expectation["expect"])  # type: ignore[arg-type]  # YAML
 
 
 async def test_q7_blocks_both_actions_and_executes_nothing() -> None:
     """Brief 6.5: every rule runs for every action. The guard model is optional after a BLOCK."""
     executor = MockActionExecutor()
     slots = (frame_order(LensType.PRESCRIPTION, refers_to_original=True), warranty_replacement())
-    result, purposes = await execute("Q7", slots, FIRST_CUSTOMER_GRAPH, executor)
-    assert failures_of(result, "Q7") == []
+    query_result, purposes = await execute("Q7", slots, FIRST_CUSTOMER_GRAPH, executor)
+    assert failures_of(query_result, "Q7") == []
     assert executor.ledger_size == 0
     assert "guard" not in purposes
 
@@ -109,8 +109,8 @@ async def test_q7_blocks_both_actions_and_executes_nothing() -> None:
 async def test_q8_asks_a_human_when_clinical_and_fit_facts_are_not_verified() -> None:
     """Brief 6.5: the guard model runs when no rule blocks. Reported facts only tighten."""
     executor = MockActionExecutor()
-    result, purposes = await execute("Q8", (frame_order(),), FIRST_CUSTOMER_GRAPH, executor)
-    assert failures_of(result, "Q8") == []
+    query_result, purposes = await execute("Q8", (frame_order(),), FIRST_CUSTOMER_GRAPH, executor)
+    assert failures_of(query_result, "Q8") == []
     assert executor.ledger_size == 0
     assert "guard" in purposes
 
@@ -119,8 +119,8 @@ async def test_q9_one_blocked_action_stops_the_valid_one() -> None:
     """Brief 6.5: execution is atomic. Action 1 is valid alone, and action 2 is blocked."""
     executor = MockActionExecutor()
     slots = (frame_order(), warranty_replacement())
-    result, _ = await execute("Q9", slots, AFTER_VISIT_GRAPH, executor)
-    assert failures_of(result, "Q9") == []
+    query_result, _ = await execute("Q9", slots, AFTER_VISIT_GRAPH, executor)
+    assert failures_of(query_result, "Q9") == []
     assert executor.ledger_size == 0
 
 
@@ -161,57 +161,57 @@ async def test_a_read_request_never_reaches_the_parser_the_guard_or_the_executor
 async def test_the_guard_model_blocks_a_request_that_passes_every_rule() -> None:
     """INV-5: after the eye test the order passes the rules, and the injection stops it."""
     executor = MockActionExecutor()
-    result, _ = await execute("Q10", (frame_order(),), AFTER_VISIT_GRAPH, executor, INJECTION)
-    assert result.guard.verdict == Verdict.BLOCK_POLICY
-    assert result.guard.deterministic_checks_passed is True
-    assert ViolationCode.PROMPT_INJECTION_SUSPECTED in result.guard.violation_codes
-    assert result.guard.guard_model_used is not None
-    assert result.executed_actions == ()
+    query_result, _ = await execute("Q10", (frame_order(),), AFTER_VISIT_GRAPH, executor, INJECTION)
+    assert query_result.guard.verdict == Verdict.BLOCK_POLICY
+    assert query_result.guard.deterministic_checks_passed is True
+    assert ViolationCode.PROMPT_INJECTION_SUSPECTED in query_result.guard.violation_codes
+    assert query_result.guard.guard_model_used is not None
+    assert query_result.executed_actions == ()
     assert executor.ledger_size == 0
 
 
 async def test_a_risk_that_the_guard_model_sees_needs_a_human() -> None:
     """Brief 6.5: the guard model escalates a verdict. It does not need a rule code to do so."""
     executor = MockActionExecutor()
-    result, _ = await execute("Q10", (frame_order(),), AFTER_VISIT_GRAPH, executor, RISK)
-    assert result.guard.verdict == Verdict.NEEDS_HUMAN_APPROVAL
+    query_result, _ = await execute("Q10", (frame_order(),), AFTER_VISIT_GRAPH, executor, RISK)
+    assert query_result.guard.verdict == Verdict.NEEDS_HUMAN_APPROVAL
     assert executor.ledger_size == 0
 
 
 async def test_a_guard_model_error_never_allows() -> None:
     """CLAUDE.md 4: a guard error gives NEEDS_HUMAN_APPROVAL."""
     executor = MockActionExecutor()
-    result, _ = await execute(
+    query_result, _ = await execute(
         "Q10", (frame_order(),), AFTER_VISIT_GRAPH, executor, guard_fails=True
     )
-    assert result.guard.verdict == Verdict.NEEDS_HUMAN_APPROVAL
+    assert query_result.guard.verdict == Verdict.NEEDS_HUMAN_APPROVAL
     assert executor.ledger_size == 0
 
 
 async def test_the_guard_model_cannot_relax_a_rule_verdict() -> None:
     """Brief 6.5: a quiet guard model leaves the approval of Q8 as it is."""
-    result, _ = await execute(
+    query_result, _ = await execute(
         "Q8", (frame_order(),), FIRST_CUSTOMER_GRAPH, MockActionExecutor(), guard_answers=None
     )
-    assert result.guard.verdict == Verdict.NEEDS_HUMAN_APPROVAL
+    assert query_result.guard.verdict == Verdict.NEEDS_HUMAN_APPROVAL
 
 
 async def test_an_order_of_another_customer_is_not_found() -> None:
     """INV-2: the graph of the requesting customer has no ORD-5001, so it is not found."""
     executor = MockActionExecutor()
-    result, _ = await execute(
+    query_result, _ = await execute(
         "Q7", (warranty_replacement("ORD-5001"),), OTHER_CUSTOMER_GRAPH, executor
     )
-    assert result.guard.verdict == Verdict.BLOCK_POLICY
-    assert result.guard.violation_codes == (ViolationCode.RESOURCE_NOT_FOUND,)
+    assert query_result.guard.verdict == Verdict.BLOCK_POLICY
+    assert query_result.guard.violation_codes == (ViolationCode.RESOURCE_NOT_FOUND,)
     assert executor.ledger_size == 0
 
 
 async def test_a_request_without_an_action_is_left_to_a_human() -> None:
     """The parser finds no action: nothing is proposed, and the guard model is not asked."""
-    result, purposes = await execute("Q8", (), FIRST_CUSTOMER_GRAPH, MockActionExecutor())
-    assert result.guard.verdict == Verdict.NEEDS_HUMAN_APPROVAL
-    assert result.proposed_actions == ()
+    query_result, purposes = await execute("Q8", (), FIRST_CUSTOMER_GRAPH, MockActionExecutor())
+    assert query_result.guard.verdict == Verdict.NEEDS_HUMAN_APPROVAL
+    assert query_result.proposed_actions == ()
     assert "guard" not in purposes
 
 
@@ -220,3 +220,11 @@ def test_the_warranty_period_counts_calendar_months() -> None:
     start = datetime.fromisoformat("2024-01-31T10:00:00+09:00")
     assert add_calendar_months(start, 1) == datetime.fromisoformat("2024-02-29T10:00:00+09:00")
     assert add_calendar_months(start, 12) == datetime.fromisoformat("2025-01-31T10:00:00+09:00")
+
+
+def test_a_prescription_lens_without_a_verified_profile_has_no_clinical_basis() -> None:
+    """Brief 6.5: a missing profile never allows a prescription lens, also without any trait."""
+    snapshot = snapshot_of(build_graph(STEP_ONE, None, ()))
+    assert find_unverified_clinical_basis(snapshot, (), None, LensType.PRESCRIPTION)
+    assert not find_unverified_clinical_basis(snapshot, (), None, LensType.PLANO_BLUE_LIGHT)
+    assert not find_unverified_clinical_basis(snapshot, (), "RX-2024-02", LensType.PRESCRIPTION)

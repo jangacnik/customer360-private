@@ -41,7 +41,7 @@ class ActionFlow:
         self._pipeline = pipeline
         self._executor = executor
 
-    async def run(
+    async def decide_and_execute_actions(
         self,
         customer_id: str,
         question: str,
@@ -80,7 +80,7 @@ class ActionFlow:
                 pass
             case _:
                 assert_never(resolved)
-        report = await self._pipeline.check(
+        report = await self._pipeline.build_guard_report(
             customer_id, question, actions, snapshot, traits, session_turns, trace_id
         )
         executed = (

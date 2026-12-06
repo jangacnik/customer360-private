@@ -16,6 +16,7 @@ from customer360.domain.contract.traits import TraitRecord
 from customer360.domain.vocabulary import (
     ApprovalCode,
     EdgeRelation,
+    LensType,
     NodeType,
     RxStatus,
     SourceType,
@@ -85,10 +86,13 @@ def is_corrected_by_service_visit(snapshot: CustomerSnapshot, profile_id: str) -
 
 
 def find_unverified_clinical_basis(
-    snapshot: CustomerSnapshot, traits: Sequence[TraitRecord], profile_id: str | None
+    snapshot: CustomerSnapshot,
+    traits: Sequence[TraitRecord],
+    profile_id: str | None,
+    lens_type: LensType,
 ) -> bool:
-    """A user_reported post-LASIK fact counts only when a service visit verified the profile."""
-    relies_on_reported_fact = any(
+    """A prescription lens or a reported post-LASIK fact needs a profile that a visit verified."""
+    relies_on_reported_fact = lens_type == LensType.PRESCRIPTION or any(
         trait.trait_key == TraitKey.POST_LASIK_DISTANCE_PLANO.value
         and trait.source_type == SourceType.USER_REPORTED
         for trait in traits
@@ -127,7 +131,7 @@ def check_frame_order(
         if is_corrected_by_service_visit(snapshot, profile_id):
             violations.append(ViolationCode.STALE_OPTICAL_PD)
     approvals: list[ApprovalCode] = []
-    if find_unverified_clinical_basis(snapshot, traits, profile_id):
+    if find_unverified_clinical_basis(snapshot, traits, profile_id, params.lens_type):
         approvals.append(ApprovalCode.UNVERIFIED_CLINICAL_BASIS)
     if find_unverified_fit_constraint(snapshot, traits, params.sku):
         approvals.append(ApprovalCode.UNVERIFIED_FIT_HEALTH_CONSTRAINT)

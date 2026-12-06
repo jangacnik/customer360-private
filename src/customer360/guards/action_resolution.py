@@ -146,11 +146,14 @@ def resolve_actions(
 ) -> Result[tuple[ActionRequest, ...], MissingSlot]:
     actions: list[ActionRequest] = []
     for slots in slots_list:
-        match resolve_action(
+        outcome = resolve_action(
             customer_id, slots, snapshot, traits, session_turns, active_session_id
-        ):
+        )
+        match outcome:
             case Ok(value=action):
                 actions.append(action)
             case Err(error=error):
                 return Err(error=error)
+            case _:
+                assert_never(outcome)
     return Ok(value=tuple(actions))

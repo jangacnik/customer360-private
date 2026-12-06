@@ -219,7 +219,7 @@ class QueryService:
             case QueryMode.READ:
                 return Ok(value=READ_OUTCOME)
             case QueryMode.EXECUTE_ACTION:
-                return await self._actions.run(
+                return await self._actions.decide_and_execute_actions(
                     customer_id,
                     question,
                     snapshot,
