@@ -6,13 +6,19 @@ from datetime import datetime
 from pydantic import JsonValue
 
 from customer360.domain.contract.base import ContractModel
-from customer360.domain.vocabulary import SourceType, Speaker, TraitCategory, TraitStatus
+from customer360.domain.vocabulary import (
+    SourceType,
+    Speaker,
+    TraitCategory,
+    TraitKey,
+    TraitStatus,
+)
 
 
 class TraitRecord(ContractModel):
     trait_id: str
     customer_id: str
-    trait_key: str
+    trait_key: TraitKey
     category: TraitCategory
     status: TraitStatus
     value: Mapping[str, JsonValue]

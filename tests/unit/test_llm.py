@@ -1,5 +1,6 @@
 """LLM client: structured output, repair retry, transport retries, LLM spans (plan D-12)."""
 
+import re
 from collections.abc import Sequence
 from datetime import datetime
 from typing import cast
@@ -22,6 +23,7 @@ from customer360.adapters.llm import (
     TransportFailure,
     TransportOutcome,
 )
+from customer360.adapters.redaction import Redactor
 from customer360.domain.result import Err, Ok
 from customer360.domain.span import Span, new_trace_id
 from customer360.domain.vocabulary import LlmPurpose, SpanKind
@@ -72,6 +74,7 @@ def make_client(
         trace_sink=sink,
         clock=FixedClock(STEP_TIME),
         sleep=sleep,
+        redactor=Redactor(hash_key="test-hash-key", secret_values=()),
     )
     return client, transport, sink, sleep
 
@@ -83,6 +86,7 @@ def make_request(
         purpose=purpose,
         instructions="Classify the request.",
         untrusted_data=untrusted_data,
+        customer_id="CUST-A",
         trace_id=new_trace_id(),
     )
 
@@ -127,6 +131,19 @@ async def test_untrusted_text_goes_only_into_a_delimited_data_field() -> None:
     assert user_message.content.startswith(DATA_START)
     assert user_message.content.endswith(DATA_END)
     assert user_message.content.count(DATA_END) == 1
+
+
+async def test_phone_and_email_in_untrusted_data_are_tokenized_before_the_prompt() -> None:
+    """CLAUDE.md section 6 and brief 6.6: redaction runs before text goes into a prompt."""
+    client, transport, _, _ = make_client([parsed("READ")])
+    untrusted_data = "call 090-1234-5678 or mail person@example.com"
+    await client.parse(make_request(untrusted_data=untrusted_data), Intent)
+    [(_, messages)] = transport.calls
+    user_content = messages[1].content
+    assert "1234" not in user_content
+    assert "person@example.com" not in user_content
+    assert re.search(r"\[PHONE:[a-p]{12}\]", user_content)
+    assert re.search(r"\[EMAIL:[a-p]{12}\]", user_content)
 
 
 async def test_model_is_chosen_per_purpose() -> None:

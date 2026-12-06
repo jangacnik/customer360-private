@@ -32,7 +32,7 @@ def new_trace_id() -> TraceId:
     return f"{TRACE_ID_PREFIX}{secrets.token_hex(TRACE_ID_HEX_BYTES)}"
 
 
-def new_span_id() -> str:
+def new_span_id() -> SpanId:
     return secrets.token_hex(SPAN_ID_HEX_BYTES)
 
 

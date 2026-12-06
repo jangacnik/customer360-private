@@ -5,6 +5,7 @@ from customer360.domain.contract.base import ContractModel
 from customer360.domain.contract.guard import GuardResult
 from customer360.domain.contract.telemetry import Telemetry
 from customer360.domain.contract.traits import TraitRecord
+from customer360.domain.span import TraceId
 from customer360.domain.vocabulary import Predicate
 
 type ClaimObject = bool | int | float | str
@@ -25,7 +26,7 @@ class Claim(ContractModel):
 
 class Query360Result(ContractModel):
     query_id: str
-    trace_id: str
+    trace_id: TraceId
     answer: str
     nodes_visited: tuple[str, ...]
     edges_traversed: tuple[EdgeTraversed, ...]

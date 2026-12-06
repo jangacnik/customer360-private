@@ -10,8 +10,12 @@ IDEMPOTENCY_KEY_LENGTH = 32
 
 
 def canonical_json(params: ActionParams) -> str:
+    params_without_nulls = {
+        name: "" if value is None else value
+        for name, value in params.model_dump(mode="json").items()
+    }
     return json.dumps(
-        params.model_dump(mode="json"),
+        params_without_nulls,
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=False,
@@ -28,7 +32,7 @@ def make_idempotency_key(
 ) -> str:
     """sha256(customer_id|action_type|target|canonical_json(params)|session), first 32 hex.
 
-    A null target or session is the empty string (the brief does not define null).
+    A null value is the empty string, also inside params. The brief does not define null.
     """
     joined_fields = "|".join(
         (

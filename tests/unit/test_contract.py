@@ -21,6 +21,7 @@ from customer360.domain.vocabulary import (
     SourceType,
     Speaker,
     TraitCategory,
+    TraitKey,
     TraitStatus,
     Verdict,
 )
@@ -33,7 +34,7 @@ def make_trait() -> TraitRecord:
     return TraitRecord(
         trait_id="trait-1",
         customer_id="CUST-A",
-        trait_key="frame_preference",
+        trait_key=TraitKey.FRAME_PREFERENCE,
         category=TraitCategory.PREFERENCE,
         status=TraitStatus.PREFERENCE,
         value={"material": "titanium", "bridge": ["keyhole", "saddle"]},
