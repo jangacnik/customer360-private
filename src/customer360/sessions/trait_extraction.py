@@ -159,5 +159,7 @@ class TraitExtractor:
             for turn in session_turns
             if turn.turn_ref not in source_refs
         )
-        ordered_traits = tuple(sorted(traits.values(), key=lambda t: (t.source_ref, t.trait_key)))
+        ordered_traits = tuple(
+            sorted(traits.values(), key=lambda trait: (trait.source_ref, trait.trait_key))
+        )
         return DistillResult(traits=ordered_traits, discarded_turns=discarded)

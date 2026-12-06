@@ -9,7 +9,7 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 from customer360.domain.catalog import CatalogEntry
 from customer360.domain.contract.base import ContractModel
 from customer360.domain.japan_time import as_japan_time
-from customer360.domain.vocabulary import Speaker
+from customer360.domain.vocabulary import Speaker, TraitKey
 
 
 class CatalogAttachmentReference(BaseModel):
@@ -53,7 +53,7 @@ class DerivedTurn(ContractModel):
     observed_at: datetime
     speaker: Speaker
     text: str
-    trait_keys: tuple[str, ...]
+    trait_keys: tuple[TraitKey, ...]
 
 
 class ImproveSummary(ContractModel):

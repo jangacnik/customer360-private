@@ -14,6 +14,7 @@ from customer360.domain.contract.traits import DistillResult, TraitRecord
 from customer360.domain.result import Err, Ok, Result
 from customer360.domain.session import DerivedTurn, ImproveSummary, SessionTurn
 from customer360.domain.span import new_trace_id
+from customer360.domain.vocabulary import TraitKey
 from customer360.ingestion.event_mapping import MappingError
 from customer360.ingestion.ingestion_service import StoredTraits
 from customer360.sessions.session_turns import (
@@ -52,7 +53,8 @@ def build_derived_turns(
     derived: list[DerivedTurn] = []
     for turn in session_turns:
         trait_keys = sorted(
-            trait.trait_key for trait in traits if trait.source_ref == turn.turn_ref
+            (TraitKey(trait.trait_key) for trait in traits if trait.source_ref == turn.turn_ref),
+            key=lambda trait_key: trait_key.value,
         )
         if trait_keys:
             derived.append(
@@ -95,17 +97,17 @@ class DistillService:
         match await self._extractor.extract(customer_id, session_turns, trace_id):
             case Err(error=llm_error):
                 return Err(error=llm_error)
-            case Ok(value=result):
+            case Ok(value=distill_result):
                 pass
-        match await self._traits.store_traits(customer_id, result.traits):
+        match await self._traits.store_traits(customer_id, distill_result.traits):
             case Err(error=store_error):
                 return Err(error=store_error)
             case Ok():
                 pass
         await self._improve_derived_session(
-            customer_id, session_id, build_derived_turns(session_turns, result.traits)
+            customer_id, session_id, build_derived_turns(session_turns, distill_result.traits)
         )
-        return Ok(value=result)
+        return Ok(value=distill_result)
 
     async def _improve_derived_session(
         self, customer_id: str, session_id: str, derived_turns: Sequence[DerivedTurn]
