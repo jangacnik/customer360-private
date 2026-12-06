@@ -19,10 +19,10 @@ from customer360.domain.vocabulary import (
     TraitStatus,
     Verdict,
     ViolationCode,
-    find_vocabulary_drift,
     most_severe_verdict,
     trait_category_and_status,
 )
+from customer360.domain.vocabulary_drift import find_vocabulary_drift
 
 EXPECTED_RESULTS_PATH = Path("data/expected_results.yaml")
 
