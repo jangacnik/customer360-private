@@ -18,4 +18,4 @@ class CustomerScopedDataPoint(DataPoint):
     customer_id: str
     observed_at: datetime
     recorded_at: datetime
-    metadata: MetaData = {"identity_fields": ["business_id"], "index_fields": []}  # noqa: RUF012  # Pydantic copies field defaults
+    metadata: MetaData = {"identity_fields": ["business_id"], "index_fields": []}  # noqa: RUF012  # ruff does not know that a Cognee DataPoint is a Pydantic model

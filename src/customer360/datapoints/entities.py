@@ -11,6 +11,7 @@ from pydantic import Field
 from customer360.datapoints.base import CustomerScopedDataPoint
 from customer360.datapoints.events import RefundEvent, SubscriptionStatusEvent
 from customer360.datapoints.trait import CustomerTrait
+from customer360.domain.vocabulary import LensType
 
 
 class RetailStore(CustomerScopedDataPoint):
@@ -25,7 +26,7 @@ class ProductSku(CustomerScopedDataPoint):
     published_material: str | None = None
     weight_g: float | None = None
     nose_pad_spec: str | None = None
-    supported_lenses: tuple[str, ...] | None = None
+    supported_lenses: tuple[LensType, ...] | None = None
 
 
 class FamilyMember(CustomerScopedDataPoint):

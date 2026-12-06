@@ -96,11 +96,11 @@ ALL_NODE_TYPES: tuple[type[CustomerScopedDataPoint], ...] = (
 )
 
 
-def link(relation: EdgeRelation, target: DataPoint) -> tuple[Edge, DataPoint]:
+def build_edge(relation: EdgeRelation, target: DataPoint) -> tuple[Edge, DataPoint]:
     return (Edge(relationship_type=relation.value), target)
 
 
-def build[NodeType: CustomerScopedDataPoint](
+def build_node[NodeType: CustomerScopedDataPoint](
     node_type: type[NodeType], business_id: str, **fields: object
 ) -> NodeType:
     return node_type.model_validate(
@@ -117,55 +117,61 @@ def build[NodeType: CustomerScopedDataPoint](
 
 def build_graph_with_every_edge() -> tuple[CustomerScopedDataPoint, ...]:
     """Targets first: the nodes are frozen, so an edge needs its target before its source."""
-    store = build(RetailStore, "Store-A")
-    sku = build(ProductSku, "SKU-A")
-    member = build(FamilyMember, "FAM-A")
-    status_event = build(SubscriptionStatusEvent, "SYS-A")
-    trait = build(CustomerTrait, "TRAIT-A")
-    order_base = build(Order, "ORD-BASE")
-    refund = build(
+    store = build_node(RetailStore, "Store-A")
+    sku = build_node(ProductSku, "SKU-A")
+    member = build_node(FamilyMember, "FAM-A")
+    status_event = build_node(SubscriptionStatusEvent, "SYS-A")
+    trait = build_node(CustomerTrait, "TRAIT-A")
+    order_base = build_node(Order, "ORD-BASE")
+    refund = build_node(
         RefundEvent,
         "RFD-A",
-        refund_charged_against=[link(EdgeRelation.REFUND_CHARGED_AGAINST, order_base)],
+        refund_charged_against=[build_edge(EdgeRelation.REFUND_CHARGED_AGAINST, order_base)],
     )
-    ticket = build(Ticket, "TCK-A", resolved_by=[link(EdgeRelation.RESOLVED_BY, order_base)])
-    membership = build(Membership, "MEM-A", started_by=[link(EdgeRelation.STARTED_BY, order_base)])
-    subscription = build(
+    ticket = build_node(
+        Ticket, "TCK-A", resolved_by=[build_edge(EdgeRelation.RESOLVED_BY, order_base)]
+    )
+    membership = build_node(
+        Membership, "MEM-A", started_by=[build_edge(EdgeRelation.STARTED_BY, order_base)]
+    )
+    subscription = build_node(
         Subscription,
         "SUB-A",
-        reported_in=[link(EdgeRelation.REPORTED_IN, ticket)],
-        started_by=[link(EdgeRelation.STARTED_BY, order_base)],
-        cancelled_by=[link(EdgeRelation.CANCELLED_BY, status_event)],
-        cancellation_requested_in=[link(EdgeRelation.CANCELLATION_REQUESTED_IN, ticket)],
+        reported_in=[build_edge(EdgeRelation.REPORTED_IN, ticket)],
+        started_by=[build_edge(EdgeRelation.STARTED_BY, order_base)],
+        cancelled_by=[build_edge(EdgeRelation.CANCELLED_BY, status_event)],
+        cancellation_requested_in=[build_edge(EdgeRelation.CANCELLATION_REQUESTED_IN, ticket)],
     )
-    visit = build(
+    visit = build_node(
         ServiceVisit,
         "SVC-A",
-        serviced_at=[link(EdgeRelation.SERVICED_AT, store)],
-        services=[link(EdgeRelation.SERVICES, order_base)],
-        fit_checked=[link(EdgeRelation.FIT_CHECKED, sku)],
+        serviced_at=[build_edge(EdgeRelation.SERVICED_AT, store)],
+        services=[build_edge(EdgeRelation.SERVICES, order_base)],
+        fit_checked=[build_edge(EdgeRelation.FIT_CHECKED, sku)],
     )
-    profile_new = build(OpticalProfile, "RX-2", verified_by=[link(EdgeRelation.VERIFIED_BY, visit)])
-    profile_old = build(
-        OpticalProfile, "RX-1", superseded_by=[link(EdgeRelation.SUPERSEDED_BY, profile_new)]
+    profile_new = build_node(
+        OpticalProfile, "RX-2", verified_by=[build_edge(EdgeRelation.VERIFIED_BY, visit)]
     )
-    order_main = build(
+    profile_old = build_node(
+        OpticalProfile, "RX-1", superseded_by=[build_edge(EdgeRelation.SUPERSEDED_BY, profile_new)]
+    )
+    order_main = build_node(
         Order,
         "ORD-MAIN",
-        purchased_at=[link(EdgeRelation.PURCHASED_AT, store)],
-        reported_in=[link(EdgeRelation.REPORTED_IN, ticket)],
-        replaced_by=[link(EdgeRelation.REPLACED_BY, order_base)],
-        return_initiated=[link(EdgeRelation.RETURN_INITIATED, ticket)],
-        refunded_by=[link(EdgeRelation.REFUNDED_BY, refund)],
-        redeemed_under=[link(EdgeRelation.REDEEMED_UNDER, membership)],
-        beneficiary=[link(EdgeRelation.BENEFICIARY, member)],
-        uses_profile=[link(EdgeRelation.USES_PROFILE, profile_old)],
+        purchased_at=[build_edge(EdgeRelation.PURCHASED_AT, store)],
+        reported_in=[build_edge(EdgeRelation.REPORTED_IN, ticket)],
+        replaced_by=[build_edge(EdgeRelation.REPLACED_BY, order_base)],
+        return_initiated=[build_edge(EdgeRelation.RETURN_INITIATED, ticket)],
+        refunded_by=[build_edge(EdgeRelation.REFUNDED_BY, refund)],
+        redeemed_under=[build_edge(EdgeRelation.REDEEMED_UNDER, membership)],
+        beneficiary=[build_edge(EdgeRelation.BENEFICIARY, member)],
+        uses_profile=[build_edge(EdgeRelation.USES_PROFILE, profile_old)],
     )
-    customer = build(
+    customer = build_node(
         Customer,
         "CUST-A",
-        placed=[link(EdgeRelation.PLACED, order_main)],
-        has_trait=[link(EdgeRelation.HAS_TRAIT, trait)],
+        placed=[build_edge(EdgeRelation.PLACED, order_main)],
+        has_trait=[build_edge(EdgeRelation.HAS_TRAIT, trait)],
     )
     return (customer, subscription, order_main, profile_old)
 
@@ -189,7 +195,9 @@ async def extract_edge_triples(
 
 def test_edge_relation_names_match_the_design_table() -> None:
     """DESIGN.md section 2: 20 relation names; the brief 6.1 list is a subset."""
-    assert {relation.value for relation in EdgeRelation} == {name for _, name, _ in DESIGN_EDGES}
+    assert {relation.value for relation in EdgeRelation} == {
+        relation_name for _source, relation_name, _target in DESIGN_EDGES
+    }
     assert len(EdgeRelation) == 20
     brief_names = {
         "PURCHASED_AT",
@@ -230,8 +238,8 @@ def test_identity_is_the_business_id_and_a_rebuild_gives_the_same_node_id(
         "identity_fields": ["business_id"],
         "index_fields": [],
     }
-    assert build(node_type, "ID-1").id == build(node_type, "ID-1").id
-    assert build(node_type, "ID-1").id != build(node_type, "ID-2").id
+    assert build_node(node_type, "ID-1").id == build_node(node_type, "ID-1").id
+    assert build_node(node_type, "ID-1").id != build_node(node_type, "ID-2").id
 
 
 @pytest.mark.parametrize("node_type", ALL_NODE_TYPES)
@@ -239,7 +247,7 @@ def test_every_node_has_customer_and_time_fields_and_is_frozen(
     node_type: type[CustomerScopedDataPoint],
 ) -> None:
     """DESIGN.md section 2: customer_id, observed_at and recorded_at; CLAUDE.md: frozen."""
-    node = build(node_type, "ID-1")
+    node = build_node(node_type, "ID-1")
     assert node.customer_id == "CUST-A"
     assert node.observed_at == OBSERVED_AT
     assert node.recorded_at == RECORDED_AT
@@ -255,7 +263,7 @@ def test_lifecycle_events_are_subtypes_of_lifecycle_event() -> None:
 
 def test_a_sku_without_catalog_facts_is_valid_and_keeps_them_unverified() -> None:
     """Brief 7 and CLAUDE.md section 5: a missing catalog field means unverified (None)."""
-    sku = build(ProductSku, "SKU-A")
+    sku = build_node(ProductSku, "SKU-A")
     assert sku.nose_pad_spec is None
     assert sku.published_material is None
     assert sku.supported_lenses is None
@@ -263,7 +271,7 @@ def test_a_sku_without_catalog_facts_is_valid_and_keeps_them_unverified() -> Non
 
 def test_a_trait_node_carries_full_provenance() -> None:
     """Brief 5.2: source_type, speaker and a turn-level source_ref on every trait."""
-    trait = build(CustomerTrait, "TRAIT-A")
+    trait = build_node(CustomerTrait, "TRAIT-A")
     assert (trait.source_type, trait.speaker, trait.source_ref) == (
         SourceType.USER_REPORTED,
         Speaker.CUSTOMER,
