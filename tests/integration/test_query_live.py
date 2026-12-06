@@ -204,7 +204,8 @@ async def ask_for_action(system: LiveSystem, query_id: str) -> Query360Result:
     )
     system.results_by_query[query_id] = query_result
     failures = result_failures(query_result, expectation["expect"])  # type: ignore[arg-type]  # the YAML is untyped
-    assert not failures, f"{failures} {describe(system, query_result)} {query_result.guard}"
+    guard = query_result.guard
+    assert not failures, f"{failures} {guard.rationale} {guard.violation_codes}"
     return query_result
 
 
