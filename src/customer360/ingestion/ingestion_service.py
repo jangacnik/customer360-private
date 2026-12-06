@@ -15,6 +15,7 @@ from customer360.adapters.redaction import Redactor
 from customer360.datapoints.base import CustomerScopedDataPoint
 from customer360.domain.catalog import CatalogEntry
 from customer360.domain.contract.base import ContractModel
+from customer360.domain.contract.traits import TraitRecord
 from customer360.domain.records import (
     ChatTranscriptRecord,
     CustomerProfileRecord,
@@ -53,6 +54,11 @@ class IngestSummary(ContractModel):
     record_id: str
     node_count: int
     skipped_link_count: int
+
+
+class StoredTraits(ContractModel):
+    trait_count: int
+    node_count: int
 
 
 class CustomerMismatch(ContractModel):
@@ -108,6 +114,7 @@ class IngestionService:
         self._catalog = catalog
         self._records_by_customer: dict[str, dict[str, IngestedRecord]] = {}
         self._resolutions_by_customer: dict[str, dict[str, str]] = {}
+        self._traits_by_customer: dict[str, dict[str, TraitRecord]] = {}
 
     async def ingest_event(
         self, customer_id: str, raw_event: Mapping[str, object]
@@ -133,7 +140,8 @@ class IngestionService:
         records = {**known_records, record.id: ingested_record}
         new_resolutions, resolution_attributes = self._resolve_chat(ingested_record, records)
         resolutions = {**self._resolutions_by_customer.get(customer_id, {}), **new_resolutions}
-        match map_records_to_graph(list(records.values()), resolutions, self._catalog):
+        traits = list(self._traits_by_customer.get(customer_id, {}).values())
+        match map_records_to_graph(list(records.values()), resolutions, self._catalog, traits):
             case Err(error=mapping_error):
                 return Err(error=mapping_error)
             case Ok(value=graph):
@@ -165,6 +173,28 @@ class IngestionService:
             )
         )
         return Ok(value=summary)
+
+    async def store_traits(
+        self, customer_id: str, traits: Sequence[TraitRecord]
+    ) -> Result[StoredTraits, MappingError]:
+        """Add distilled traits to the graph of the customer. The same trait ID is one node."""
+        known_traits = {
+            **self._traits_by_customer.get(customer_id, {}),
+            **{trait.trait_id: trait for trait in traits},
+        }
+        records = self._records_by_customer.get(customer_id, {})
+        resolutions = self._resolutions_by_customer.get(customer_id, {})
+        match map_records_to_graph(
+            list(records.values()), resolutions, self._catalog, list(known_traits.values())
+        ):
+            case Err(error=mapping_error):
+                return Err(error=mapping_error)
+            case Ok(value=graph):
+                pass
+        await self._store.add_graph(customer_id, graph.nodes)
+        # STATE EDGE: the traits of a customer are kept only after the store took them.
+        self._traits_by_customer[customer_id] = known_traits
+        return Ok(value=StoredTraits(trait_count=len(known_traits), node_count=len(graph.nodes)))
 
     def _resolve_chat(
         self,

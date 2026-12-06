@@ -7,6 +7,7 @@ from pydantic import JsonValue
 
 from customer360.domain.contract.base import ContractModel
 from customer360.domain.vocabulary import (
+    DiscardReason,
     SourceType,
     Speaker,
     TraitCategory,
@@ -30,7 +31,7 @@ class TraitRecord(ContractModel):
 
 class DiscardedTurn(ContractModel):
     turn_ref: str
-    reason: str
+    reason: DiscardReason
 
 
 class DistillResult(ContractModel):

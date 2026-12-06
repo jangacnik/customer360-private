@@ -31,16 +31,16 @@ Timebox: 6 focused hours. Work after hour 6 goes in commits with the prefix `pos
 
 ### 2.1 Time log
 
-| Date | Start | End | Phase | Note |
-|---|---|---|---|---|
-| | | | P0 Plan and setup | |
-| | | | P1 Spike | |
-| | | | P2 Foundation | |
-| | | | P3 Ingestion | |
-| | | | P4 Sessions and distill | |
-| | | | P5 Retrieval | |
-| | | | P6 Guards and executor | |
-| | | | P7 Live runs and docs | |
+| Date       | Start | End   | Phase | Time taken | Note                                  |
+|------------|-------|-------|---|------------|---------------------------------------|
+| 2026-12-06 | 12:15 | 13:08 | P0 Plan and setup | 53 min     |                                       |
+| 2026-12-06 | 13:08 | 13:14 | P1 Spike | 6 min      |                                       |
+| 2026-12-06 | 13:14 | 15:44 | P2 Foundation | 90 min     | Break between 14:12 ~ 15:12           |
+| 2026-12-06 | 15:44 | 16:45 | P3 Ingestion | 61 min     |                                       |
+| 2026-12-06 | 16:45 | 20:25 | P4 Sessions and distill |            | Personal appointment from 17:00-20:12 |
+| 2026-12-06 |       |       | P5 Retrieval |            |                                       |
+| 2026-12-06 |       |       | P6 Guards and executor |            |                                       |
+| 2026-12-06           |       |       | P7 Live runs and docs |            |                                       |
 
 ### 2.2 Working mode
 
