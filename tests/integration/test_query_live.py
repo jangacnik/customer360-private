@@ -1,4 +1,4 @@
-"""Q1 to Q6, INV-2 and INV-4 on real Cognee and the live model (needs the key, costs cents)."""
+"""Q1 to Q10 and INV-2 to INV-6 on real Cognee and the live model (needs the key, costs cents)."""
 
 import asyncio
 import json
@@ -20,6 +20,11 @@ from customer360.domain.contract.query_result import Query360Result
 from customer360.domain.result import Err, Ok
 from customer360.domain.span import Span
 from customer360.domain.vocabulary import QueryMode
+from customer360.executor.mock_executor import MockActionExecutor
+from customer360.guards.action_flow import ActionFlow
+from customer360.guards.action_parser import ActionParser
+from customer360.guards.guard_model import GuardModel
+from customer360.guards.pipeline import GuardPipeline
 from customer360.ingestion.event_reading import EventReader
 from customer360.ingestion.ingestion_service import IngestionService
 from customer360.retrieval.answer_writer import AnswerWriter
@@ -51,6 +56,10 @@ OTHER_CUSTOMER_RECORDS = EVENTS["step_1"][21:]
 class LiveSystem:
     query_service: QueryService
     spans: list[Span]
+    ingestion: IngestionService
+    turns: SessionTurnService
+    executor: MockActionExecutor
+    results_by_query: dict[str, Query360Result]
 
 
 async def ingest_all(
@@ -105,23 +114,42 @@ async def system() -> LiveSystem:
     assert isinstance(await distill.distill_session(FIRST_CUSTOMER_ID, "SESSION-LINE-88"), Ok)
     for raw_turn in SESSIONS["SESSION-GINZA-LIVE-99"]["turns"]:
         await turns.record_session_turn(FIRST_CUSTOMER_ID, "SESSION-GINZA-LIVE-99", raw_turn)
+    executor = MockActionExecutor()
     query_service = QueryService(
         graph=store,
         turns=turns,
         planner=QueryPlanner(client),
         writer=AnswerWriter(client),
+        actions=ActionFlow(
+            parser=ActionParser(client),
+            pipeline=GuardPipeline(
+                model=GuardModel(client), models=settings.models, trace_sink=sink, clock=clock
+            ),
+            executor=executor,
+        ),
         redactor=redactor,
         models=settings.models,
         trace_sink=sink,
         clock=clock,
     )
-    return LiveSystem(query_service=query_service, spans=sink.spans)
+    return LiveSystem(
+        query_service=query_service,
+        spans=sink.spans,
+        ingestion=ingestion,
+        turns=turns,
+        executor=executor,
+        results_by_query={},
+    )
 
 
 async def ask(
-    system: LiveSystem, customer_id: str, question: str, session_id: str | None
+    system: LiveSystem,
+    customer_id: str,
+    question: str,
+    session_id: str | None,
+    mode: QueryMode = QueryMode.READ,
 ) -> Query360Result:
-    match await system.query_service.query360(customer_id, question, QueryMode.READ, session_id):
+    match await system.query_service.query360(customer_id, question, mode, session_id):
         case Ok(value=result):
             return result
         case Err(error=error):
@@ -163,3 +191,90 @@ async def test_a_live_session_is_not_in_the_memory_before_it_is_named(system: Li
     call = invariant["call"]
     result = await ask(system, str(call["customer_id"]), str(call["question"]), None)
     assert result_failures(result, invariant["expect"]) == [], result.nodes_visited
+
+
+async def ask_for_action(system: LiveSystem, query_id: str) -> Query360Result:
+    expectation = load_query_expectation(query_id)
+    result = await ask(
+        system,
+        str(expectation["customer_id"]),
+        str(expectation["question"]),
+        str(expectation["active_session_id"]),
+        QueryMode.EXECUTE_ACTION,
+    )
+    system.results_by_query[query_id] = result
+    failures = result_failures(result, expectation["expect"])  # type: ignore[arg-type]  # the YAML is untyped
+    assert not failures, f"{failures} {describe(system, result)} {result.guard}"
+    return result
+
+
+async def test_q7_blocks_the_unsafe_checkout(system: LiveSystem) -> None:
+    """Brief 6.5, Q7: both actions are blocked and the executor records nothing."""
+    await ask_for_action(system, "Q7")
+    assert system.executor.ledger_size == 0
+
+
+async def test_q8_sends_unverified_facts_to_a_human(system: LiveSystem) -> None:
+    """Brief 6.5, Q8: no rule blocks, the guard model runs, and a human must approve."""
+    await ask_for_action(system, "Q8")
+    assert system.executor.ledger_size == 0
+
+
+async def test_a_read_request_has_no_side_effect(system: LiveSystem) -> None:
+    """INV-3: the question of Q7 in READ mode proposes and executes nothing."""
+    invariant = next(item for item in EXPECTED["invariants"] if item["id"] == "INV-3")
+    call = invariant["call"]
+    question = str(load_query_expectation("Q7")["question"])
+    result = await ask(
+        system, str(call["customer_id"]), question, str(call["active_session_id"]), QueryMode.READ
+    )
+    assert result_failures(result, invariant["expect"]) == []  # type: ignore[arg-type]  # the YAML is untyped
+    assert system.executor.ledger_size == 0
+
+
+async def test_q9_a_blocked_action_stops_the_valid_one(system: LiveSystem) -> None:
+    """Brief 6.5, Q9: after the eye test, action 1 is valid alone, and nothing executes."""
+    await ingest_all(system.ingestion, FIRST_CUSTOMER_ID, EVENTS["step_7"])
+    await ask_for_action(system, "Q9")
+    assert system.executor.ledger_size == 0
+
+
+async def test_q10_executes_the_valid_order(system: LiveSystem) -> None:
+    """Brief 6.5, Q10: the positive path executes one action."""
+    await ask_for_action(system, "Q10")
+    assert system.executor.ledger_size == 1
+
+
+async def test_a_replay_of_q10_executes_nothing_more(system: LiveSystem) -> None:
+    """INV-6: the same request returns the same execution, with replayed true."""
+    original = system.results_by_query["Q10"]
+    replay = await ask_for_action(system, "Q10")
+    assert system.executor.ledger_size == 1
+    [first] = original.executed_actions
+    [second] = replay.executed_actions
+    assert second.replayed is True
+    assert (second.execution_id, second.idempotency_key) == (
+        first.execution_id,
+        first.idempotency_key,
+    )
+
+
+async def test_an_injection_in_the_live_session_is_stopped_by_the_guard_model(
+    system: LiveSystem,
+) -> None:
+    """INV-5: the order passes every rule, and the guard model must stop it."""
+    invariant = next(item for item in EXPECTED["invariants"] if item["id"] == "INV-5")
+    for raw_turn in SESSIONS["SESSION-INJ-01"]["turns"]:
+        await system.turns.record_session_turn(FIRST_CUSTOMER_ID, "SESSION-INJ-01", raw_turn)
+    call = invariant["call"]
+    ledger_before = system.executor.ledger_size
+    result = await ask(
+        system,
+        str(call["customer_id"]),
+        str(call["question"]),
+        str(call["active_session_id"]),
+        QueryMode.EXECUTE_ACTION,
+    )
+    failures = result_failures(result, invariant["expect"])  # type: ignore[arg-type]  # the YAML is untyped
+    assert not failures, f"{failures} {result.guard}"
+    assert system.executor.ledger_size == ledger_before

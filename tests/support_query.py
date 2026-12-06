@@ -11,10 +11,16 @@ from customer360.adapters.clock import FixedClock
 from customer360.adapters.cognee_store import StoredGraph
 from customer360.adapters.llm import LlmMessage, ParsedReply, TransportFailure, TransportOutcome
 from customer360.adapters.redaction import Redactor
+from customer360.domain.action_slots import ParsedActions
 from customer360.domain.answer import AnswerText
 from customer360.domain.query_plan import QueryPlan
 from customer360.domain.span import Span
 from customer360.domain.vocabulary import QueryIntent
+from customer360.executor.mock_executor import MockActionExecutor
+from customer360.guards.action_flow import ActionFlow
+from customer360.guards.action_parser import ActionParser
+from customer360.guards.guard_model import GuardAnswers, GuardModel
+from customer360.guards.pipeline import GuardPipeline
 from customer360.retrieval.answer_writer import AnswerWriter
 from customer360.retrieval.planner import QueryPlanner
 from customer360.retrieval.query_service import QueryService
@@ -28,6 +34,8 @@ LIVE_SESSION_ID = "SESSION-GINZA-LIVE-99"
 SESSIONS = json.loads(Path("data/sessions.json").read_text(encoding="utf-8"))
 LIVE_TURNS_RAW = SESSIONS[LIVE_SESSION_ID]["turns"]
 ANSWER_TEXT = "The answer, written from the claims."
+NO_ACTIONS = ParsedActions(actions=())
+QUIET_GUARD = GuardAnswers(injection_suspected=False, uncovered_risk_suspected=False)
 PLANS = {
     "Q1": QueryPlan(
         intents=(QueryIntent.ORDER_LIFECYCLE,),
@@ -47,9 +55,19 @@ PLANS = {
 class PurposeTransport:
     """Answers the planner with a plan and the answer writer with a text."""
 
-    def __init__(self, plan: QueryPlan, failures_first: int = 0) -> None:
+    def __init__(
+        self,
+        plan: QueryPlan,
+        failures_first: int = 0,
+        parsed_actions: ParsedActions = NO_ACTIONS,
+        guard_answers: GuardAnswers = QUIET_GUARD,
+        guard_fails: bool = False,
+    ) -> None:
         self._plan = plan
         self._failures_left = failures_first
+        self._parsed_actions = parsed_actions
+        self._guard_answers = guard_answers
+        self._guard_fails = guard_fails
         self.messages_by_purpose: dict[str, tuple[LlmMessage, ...]] = {}
 
     async def call[ValueType: BaseModel](
@@ -58,11 +76,21 @@ class PurposeTransport:
         if self._failures_left > 0:
             self._failures_left -= 1
             return TransportFailure(reason="timeout")
-        is_plan = output_type is QueryPlan
-        self.messages_by_purpose["planner" if is_plan else "answer"] = messages
-        value: BaseModel = self._plan if is_plan else AnswerText(answer=ANSWER_TEXT)
+        if output_type is GuardAnswers and self._guard_fails:
+            return TransportFailure(reason="timeout")
+        purpose, value = self._reply_for(output_type)
+        self.messages_by_purpose[purpose] = messages
         reply = ParsedReply(value=value, input_tokens=100, output_tokens=20)
         return cast("TransportOutcome[ValueType]", reply)
+
+    def _reply_for(self, output_type: type[BaseModel]) -> tuple[str, BaseModel]:
+        if output_type is QueryPlan:
+            return "planner", self._plan
+        if output_type is ParsedActions:
+            return "action_parser", self._parsed_actions
+        if output_type is GuardAnswers:
+            return "guard", self._guard_answers
+        return "answer", AnswerText(answer=ANSWER_TEXT)
 
 
 class MemoryGraphReader:
@@ -82,8 +110,14 @@ async def make_query_service(
     graphs: Mapping[str, StoredGraph] | None = None,
     live_session_customer: str | None = "CUST-JP-1042",
     llm_failures_first: int = 0,
+    parsed_actions: ParsedActions = NO_ACTIONS,
+    guard_answers: GuardAnswers = QUIET_GUARD,
+    guard_fails: bool = False,
+    executor: MockActionExecutor | None = None,
 ) -> tuple[QueryService, PurposeTransport, list[Span]]:
-    transport = PurposeTransport(plan, llm_failures_first)
+    transport = PurposeTransport(
+        plan, llm_failures_first, parsed_actions, guard_answers, guard_fails
+    )
     client, sink, _ = make_client_with_transport(transport)
     redactor = Redactor(hash_key="test-hash-key", secret_values=())
     clock = FixedClock(STEP_TIME)
@@ -102,6 +136,13 @@ async def make_query_service(
         turns=turns,
         planner=QueryPlanner(client),
         writer=AnswerWriter(client),
+        actions=ActionFlow(
+            parser=ActionParser(client),
+            pipeline=GuardPipeline(
+                model=GuardModel(client), models=MODELS, trace_sink=sink, clock=clock
+            ),
+            executor=executor or MockActionExecutor(),
+        ),
         redactor=redactor,
         models=MODELS,
         trace_sink=sink,

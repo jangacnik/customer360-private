@@ -8,7 +8,7 @@ from customer360.adapters.llm import DATA_END, DATA_START, TransportExhausted
 from customer360.domain.query_plan import QueryPlan
 from customer360.domain.result import Err, Ok
 from customer360.domain.vocabulary import QueryIntent, QueryMode, SpanKind, Verdict
-from customer360.retrieval.query_service import ModeNotSupported, QueryService
+from customer360.retrieval.query_service import QueryService
 from customer360.sessions.session_turns import InvalidIdentifier
 from support_expectations import load_invariant_call, load_query_expectation, result_failures
 from support_query import (
@@ -122,14 +122,6 @@ async def test_one_trace_id_covers_the_planner_the_retrieval_and_the_answer() ->
         SpanKind.RETRIEVAL,
         SpanKind.LLM_ANSWER,
     }
-
-
-async def test_the_execute_mode_is_not_available_yet() -> None:
-    """P6 adds the action path. Until then the mode is refused, with no LLM call."""
-    service, transport, _ = await make_query_service(PLANS["Q1"])
-    outcome = await service.query360(FIRST_CUSTOMER_ID, "Order it.", QueryMode.EXECUTE_ACTION, None)
-    assert outcome == Err(error=ModeNotSupported())
-    assert transport.messages_by_purpose == {}
 
 
 async def test_an_id_with_personal_data_is_refused_before_anything_is_read() -> None:
