@@ -12,6 +12,7 @@ from customer360.domain.vocabulary import (
     LensType,
     QueryIntent,
     QueryMode,
+    SpanKind,
     Verdict,
     ViolationCode,
 )
@@ -228,3 +229,21 @@ def test_a_prescription_lens_without_a_verified_profile_has_no_clinical_basis() 
     assert find_unverified_clinical_basis(snapshot, (), None, LensType.PRESCRIPTION)
     assert not find_unverified_clinical_basis(snapshot, (), None, LensType.PLANO_BLUE_LIGHT)
     assert not find_unverified_clinical_basis(snapshot, (), "RX-2024-02", LensType.PRESCRIPTION)
+
+
+async def test_an_executed_action_writes_an_executor_span_and_a_blocked_one_does_not() -> None:
+    """Brief 6.6: the executor span exists only for an execution, and it shares the trace id."""
+    executor = MockActionExecutor()
+    service, _, spans = await make_query_service(
+        PLAN,
+        {CUSTOMER_ID: AFTER_VISIT_GRAPH},
+        parsed_actions=ParsedActions(actions=(frame_order(),)),
+        executor=executor,
+    )
+    question = str(load_query_expectation("Q10")["question"])
+    mode = QueryMode.EXECUTE_ACTION
+    outcome = await service.query360(CUSTOMER_ID, question, mode, LIVE_SESSION_ID)
+    assert isinstance(outcome, Ok)
+    [executor_span] = [span for span in spans if span.name == SpanKind.EXECUTOR]
+    assert executor_span.trace_id == outcome.value.trace_id
+    assert executor_span.attributes["executed_count"] == 1

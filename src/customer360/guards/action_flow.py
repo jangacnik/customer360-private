@@ -6,6 +6,7 @@ Execution is atomic (brief 6.5): the executor sees the actions only for an ALLOW
 from collections.abc import Sequence
 from typing import assert_never
 
+from customer360.adapters.clock import Clock
 from customer360.adapters.llm import LlmError
 from customer360.domain.contract.actions import ActionRequest, ExecutedAction
 from customer360.domain.contract.base import ContractModel
@@ -13,8 +14,8 @@ from customer360.domain.contract.guard import GuardResult
 from customer360.domain.contract.traits import TraitRecord
 from customer360.domain.result import Err, Ok, Result
 from customer360.domain.session import SessionTurn
-from customer360.domain.span import TraceId
-from customer360.domain.vocabulary import Verdict
+from customer360.domain.span import Span, SpanSink, TraceId, new_span_id
+from customer360.domain.vocabulary import SpanKind, Verdict
 from customer360.executor.mock_executor import MockActionExecutor
 from customer360.guards.action_parser import ActionParser
 from customer360.guards.action_resolution import resolve_actions
@@ -35,11 +36,19 @@ class ActionOutcome(ContractModel):
 
 class ActionFlow:
     def __init__(
-        self, *, parser: ActionParser, pipeline: GuardPipeline, executor: MockActionExecutor
+        self,
+        *,
+        parser: ActionParser,
+        pipeline: GuardPipeline,
+        executor: MockActionExecutor,
+        trace_sink: SpanSink,
+        clock: Clock,
     ) -> None:
         self._parser = parser
         self._pipeline = pipeline
         self._executor = executor
+        self._trace_sink = trace_sink
+        self._clock = clock
 
     async def decide_and_execute_actions(
         self,
@@ -83,11 +92,10 @@ class ActionFlow:
         report = await self._pipeline.build_guard_report(
             customer_id, question, actions, snapshot, traits, session_turns, trace_id
         )
-        executed = (
-            self._executor.execute(actions)
-            if report.guard.verdict == Verdict.ALLOW and actions
-            else ()
-        )
+        executed = ()
+        if report.guard.verdict == Verdict.ALLOW and actions:
+            executed = self._executor.execute(actions)
+            self._write_executor_span(trace_id, customer_id, executed)
         return Ok(
             value=ActionOutcome(
                 proposed_actions=actions,
@@ -96,5 +104,23 @@ class ActionFlow:
                 parse_llm_calls=1,
                 guard_llm_calls=report.guard_llm_calls,
                 tokens_used=parsed.tokens_used + report.tokens_used,
+            )
+        )
+
+    def _write_executor_span(
+        self, trace_id: TraceId, customer_id: str, executed: Sequence[ExecutedAction]
+    ) -> None:
+        self._trace_sink.write(
+            Span(
+                trace_id=trace_id,
+                span_id=new_span_id(),
+                name=SpanKind.EXECUTOR,
+                start_time=self._clock.now(),
+                duration_ms=0,
+                attributes={
+                    "customer_id": customer_id,
+                    "executed_count": len(executed),
+                    "replayed_count": sum(1 for action in executed if action.replayed),
+                },
             )
         )

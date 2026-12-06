@@ -126,6 +126,8 @@ async def system() -> LiveSystem:
                 model=GuardModel(client), models=settings.models, trace_sink=sink, clock=clock
             ),
             executor=executor,
+            trace_sink=sink,
+            clock=clock,
         ),
         redactor=redactor,
         models=settings.models,

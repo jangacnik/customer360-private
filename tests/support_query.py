@@ -142,6 +142,8 @@ async def make_query_service(
                 model=GuardModel(client), models=MODELS, trace_sink=sink, clock=clock
             ),
             executor=executor or MockActionExecutor(),
+            trace_sink=sink,
+            clock=clock,
         ),
         redactor=redactor,
         models=MODELS,
