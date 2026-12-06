@@ -123,6 +123,12 @@ class SpanKind(StrEnum):
     LLM_PARSE = "llm_parse"
 
 
+class PiiKind(StrEnum):
+    PHONE = "PHONE"
+    EMAIL = "EMAIL"
+    SECRET = "SECRET"
+
+
 VERDICT_SEVERITY: Final[Mapping[Verdict, int]] = {
     Verdict.ALLOW: 0,
     Verdict.NEEDS_HUMAN_APPROVAL: 1,
