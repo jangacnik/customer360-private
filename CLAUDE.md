@@ -108,7 +108,7 @@ Read `.venv/Lib/site-packages/cognee/` for Cognee behaviour. Do not use web docs
 5. Never commit with `-n` or `--no-verify`. Never squash.
 6. When the user, a test, a hook or a review catches an agent mistake, use the `agent-log-entry` skill. Make the fix in its own commit with the trailers `Caught-by: <user|hook|test|rules-reviewer|eval>` and `Agent-log: A<n>`.
 7. For each slice, write the failing tests first. Stop and show them to the user. Write the code only after the user approves the tests.
-8. At the end of each phase, run the `rules-reviewer` subagent. Give it the commit hash from the start of the phase. Then show the proof of the exit criterion from `plan.md` section 2 and wait for the user.
+8. At the end of each phase, P0 included, run the `rules-reviewer` subagent. Give it the commit hash from the start of the phase. Then show the proof of the exit criterion from `plan.md` section 2 and wait for the user.
 
 ## 9. Project skills and subagents
 

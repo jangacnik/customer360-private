@@ -26,3 +26,10 @@ Each entry has four parts: what went wrong, how I caught it, the fix, and the pr
 - **How I caught it:** Before the first commit, I reviewed every tool in the agent configuration with one question: does it run inside the locked environment? This one did not.
 - **Fix:** I removed `.mcp.json` and the skill that depended on it (plan D-16).
 - **Prevention:** `.claude/hooks/guard_bash.py` blocks `uvx`, `pipx run` and `uv tool run`, so every tool runs from `uv.lock`. The repository has no MCP configuration. The `uv-lock-check` pre-commit hook keeps `uv.lock` in step with `pyproject.toml`.
+
+### A4. A rule in CLAUDE.md was broken in the code that enforces the rules
+
+- **What went wrong:** `scripts/check_no_data_literals.py` dispatched on JSON types with an `isinstance` chain (`if dict / elif list / elif str`). CLAUDE.md section 3 forbids that: variants are handled with `match`. The agent edited this function in the scaffold commit to fix a type error, and left the chain in place. The phase gate for P0 was skipped, so no reviewer read the script.
+- **How I caught it:** While I approved the first P2 slice, I asked: "Didn't we say to not use isinstance chains?" A search found the chain in the data-literal scanner.
+- **Fix:** `walk_values` now uses `match` with class patterns and an explicit fall-through case. The scanner still finds nested strings.
+- **Prevention:** CLAUDE.md working rule 8: the `rules-reviewer` runs at every phase gate, P0 included. Its check 2 covers `isinstance` chains in every changed Python file, also in `scripts/` and `.claude/hooks/`.
