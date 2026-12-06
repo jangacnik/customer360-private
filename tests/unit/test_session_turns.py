@@ -9,8 +9,8 @@ from customer360.domain.result import Err, Ok
 from customer360.domain.vocabulary import Speaker
 from customer360.sessions.session_turns import (
     InvalidTurn,
+    InvalidTurnReference,
     SessionTurnService,
-    TurnOfAnotherSession,
     make_session_key,
 )
 
@@ -97,8 +97,33 @@ async def test_a_turn_of_another_session_is_an_error_and_is_not_stored() -> None
     """INV-4: a turn_ref names its session, so a turn cannot slip into another session."""
     service, store = make_service()
     outcome = await service.record_session_turn(CUSTOMER_ID, "SESSION-OTHER-1", live_turn(1))
-    assert outcome == Err(error=TurnOfAnotherSession())
+    assert outcome == Err(error=InvalidTurnReference())
     assert store.lines_by_key == {}
+
+
+async def test_a_turn_ref_must_be_the_session_id_a_hash_and_a_number() -> None:
+    """CLAUDE.md section 6: the turn_ref is stored as it is, so it must hold no free text."""
+    service, store = make_service()
+    for bad_ref in (
+        "SESSION-GINZA-LIVE-99#090-1234-5678",
+        "SESSION-GINZA-LIVE-99#",
+        "SESSION-GINZA-LIVE-99#1 and more",
+    ):
+        turn = {**live_turn(1), "turn_ref": bad_ref}
+        outcome = await service.record_session_turn(CUSTOMER_ID, LIVE_SESSION_ID, turn)
+        assert outcome == Err(error=InvalidTurnReference())
+    assert store.lines_by_key == {}
+
+
+async def test_a_sku_that_looks_like_a_phone_number_is_tokenized_before_it_is_stored() -> None:
+    """CLAUDE.md section 6: an attachment SKU is caller text, so the redaction covers it."""
+    service, store = make_service()
+    attachment = {"type": "catalog_record", "sku": "090-1234-5678"}
+    turn = {**live_turn(1), "attachments": [attachment]}
+    await service.record_session_turn(CUSTOMER_ID, LIVE_SESSION_ID, turn)
+    [line] = store.lines_by_key[make_session_key(CUSTOMER_ID, LIVE_SESSION_ID)]
+    assert "1234" not in line
+    assert "[PHONE:" in line
 
 
 async def test_a_bad_turn_is_an_error_that_never_carries_the_text() -> None:

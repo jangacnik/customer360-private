@@ -6,6 +6,7 @@ customer can never read the session of another customer. A live session is never
 graph.
 """
 
+import re
 from collections.abc import Mapping
 from typing import Protocol
 
@@ -36,11 +37,11 @@ class InvalidTurn(ContractModel):
     problems: str
 
 
-class TurnOfAnotherSession(ContractModel):
-    """The turn_ref of the turn does not start with the ID of the session."""
+class InvalidTurnReference(ContractModel):
+    """The turn_ref is not the ID of the session, a hash and a number."""
 
 
-type SessionTurnError = InvalidTurn | TurnOfAnotherSession
+type SessionTurnError = InvalidTurn | InvalidTurnReference
 
 
 def make_session_key(customer_id: str, session_id: str) -> str:
@@ -67,15 +68,16 @@ class SessionTurnService:
                 return Err(error=InvalidTurn(problems=problems.summary))
             case Ok(value=raw):
                 pass
-        if not raw.turn_ref.startswith(f"{session_id}#"):
-            return Err(error=TurnOfAnotherSession())
+        if not re.fullmatch(rf"{re.escape(session_id)}#[0-9]+", raw.turn_ref):
+            return Err(error=InvalidTurnReference())
         turn = SessionTurn(
             turn_ref=raw.turn_ref,
             observed_at=raw.observed_at,
             speaker=raw.speaker,
             text=self._redactor.redact_text(raw.text, customer_id),
             catalog_records=tuple(
-                self._catalog.get(attachment.sku, CatalogEntry(sku=attachment.sku))
+                self._catalog.get(attachment.sku)
+                or CatalogEntry(sku=self._redactor.redact_text(attachment.sku, customer_id))
                 for attachment in raw.attachments
             ),
         )
