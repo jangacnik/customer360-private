@@ -1,0 +1,127 @@
+{
+  "passed": true,
+  "checks": [
+    {
+      "id": "ingest-step-1",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "id": "D1",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "id": "Q1",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "id": "Q2",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "id": "Q3",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "id": "Q4",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "id": "Q5",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "id": "Q6",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "id": "Q7",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "id": "Q8",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "id": "INV-1",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "id": "INV-2",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "id": "INV-3",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "id": "INV-4",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "id": "ingest-step-7",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "id": "Q9",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "id": "Q10",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "id": "INV-5",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "id": "INV-6",
+      "passed": true,
+      "failures": []
+    },
+    {
+      "id": "INV-7",
+      "passed": true,
+      "failures": []
+    }
+  ],
+  "tokens": {
+    "input": 55233,
+    "output": 17099,
+    "total": 72332
+  },
+  "llm_calls": {
+    "live": 67,
+    "by_purpose": {
+      "event_reader": 23,
+      "distill": 1,
+      "planner": 16,
+      "answer": 16,
+      "action_parser": 7,
+      "guard": 4
+    }
+  },
+  "estimated_cost_usd": 0.1236,
+  "price_usd_per_million_tokens": {
+    "input": 1.0,
+    "output": 4.0
+  },
+  "cognee_internal_llm_calls": "not reported"
+}
