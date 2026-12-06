@@ -1,0 +1,19 @@
+{
+  "_meta": {
+    "version": "V6",
+    "source_of_truth": "This file is the only product source of truth for the assignment. Do not use web or other external lookups to fill in or verify product attributes; treat anything not stated here as unverified."
+  },
+  "AU2090T-1A": {
+    "sku": "AU2090T-1A",
+    "product_family": "OWNDAYS AIR",
+    "variant": "Matte Brown Demi",
+    "published_material": "Resin",
+    "weight_g": 8.5,
+    "nose_pad_spec": "Asian fit",
+    "supported_lenses": ["plano_blue_light", "prescription"],
+    "_notes": [
+      "published_material says Resin only; the Ultem resin subtype is not specified.",
+      "nose_pad_spec gives the fit only; neither the bridge type (keyhole or saddle) nor the nose-pad material is specified."
+    ]
+  }
+}

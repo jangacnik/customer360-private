@@ -1,0 +1,31 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+
+# Cognee storage (project-local)
+.cognee/
+.cognee_system/
+.data_storage/
+
+# Agent state
+.claude/.last_green_unit_run
+.claude/settings.local.json
+
+# Eval scratch (keep only results/results.json and traces/run_trace.jsonl)
+results/run_*/
+results/variant/
+
+# IDE and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

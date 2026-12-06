@@ -1,0 +1,28 @@
+# AGENT_LOG
+
+This log records where the coding agent (Claude Code) went wrong, and how I caught it.
+
+Each entry has four parts: what went wrong, how I caught it, the fix, and the prevention. The prevention is a rule, a hook or a test in this repository. It is not a promise.
+
+## Entries
+
+### A1. A pseudonymous PII token became a cross-customer join key
+
+- **What went wrong:** The agent proposed `HMAC(PII_HASH_KEY, value)` as the token for phones and emails. The secret key stops dictionary attacks, so the design looked safe. But the token was global: one phone number gave one token in every customer. A shared family phone, or a number that the carrier gave to a new owner, would give two customers the same token. Anyone who reads traces or exports of both customers could then join them without the key. That defeats the per-customer isolation of D-06 through a side channel.
+- **How I caught it:** I asked: "If two customers use the same phone number, do they get the same hash?" They did. A deterministic token without scope is a stable identifier across all customers.
+- **Fix:** The token is now `HMAC(PII_HASH_KEY, [customer_id, canonical_value])`, with the phone in E.164 and the email lowercased (plan D-10). It stays deterministic inside one customer, so the system can still match a phone in a ticket to the profile phone. Across customers, the same value gives unrelated tokens.
+- **Prevention:** A property test (planned in P2): the same value with two customer IDs gives two different tokens; the same value with one customer ID always gives the same token.
+
+### A2. The plan described library behaviour from memory
+
+- **What went wrong:** The first plan draft said that `improve()` runs `global_context_index`, and that `review_conflicts` runs when a key is set. Both stages are opt-in in Cognee 1.6.11. The claims sounded plausible, and a design decision (D-07) depended on them.
+- **How I caught it:** Before I approved D-07, I asked the agent to explain each `improve()` stage in plain engineering terms. To answer, it had to read `modules/improve/stages.py`. Lines 572 and 644 contradicted the draft.
+- **Fix:** D-07 now names all 8 stages explicitly in `IMPROVE_STAGES_DISABLED`, and cites the source lines.
+- **Prevention:** CLAUDE.md section 7: a claim about Cognee needs a source line or a spike output.
+
+### A3. A debugging tool could silently change the pinned Cognee version
+
+- **What went wrong:** The agent configuration started a `cognee-mcp` server with `uvx`. That process resolves its own dependencies outside `uv.lock`. A new `cognee-mcp` release could run a Cognee version other than the pinned 1.6.11, and the agent would then debug a different library than the one we ship.
+- **How I caught it:** Before the first commit, I reviewed every tool in the agent configuration with one question: does it run inside the locked environment? This one did not.
+- **Fix:** I removed `.mcp.json` and the skill that depended on it (plan D-16).
+- **Prevention:** `.claude/hooks/guard_bash.py` blocks `uvx`, `pipx run` and `uv tool run`, so every tool runs from `uv.lock`. The repository has no MCP configuration. The `uv-lock-check` pre-commit hook keeps `uv.lock` in step with `pyproject.toml`.

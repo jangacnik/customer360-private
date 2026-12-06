@@ -1,0 +1,94 @@
+{
+  "_meta": {
+    "version": "V6",
+    "timezone": "Asia/Tokyo (+09:00). Date-only values are JST calendar dates.",
+    "relative_references": "Resolve relative text such as 'two weeks ago' or 'last March' against the date of the event that contains it, never against the wall clock.",
+    "ingest_order": "Ingest step_1 records in file order (Step 1). Ingest step_7 records only at Step 7.",
+    "text_only_resolution": [
+      "TCK-902 carries no order_id: link it to its order from its text and date.",
+      "RTN-101 carries no order_id, and RFD-882 does not name the returned order: identify the returned order from RTN-101's text."
+    ]
+  },
+  "step_1": [
+    {"id": "CUST-JP-1042", "customer_id": "CUST-JP-1042", "date": "2024-03-01", "type": "customer_profile",
+     "name": "Lukas Weber", "phone": "+81-90-1234-5678", "email": "lukas.weber@example.com", "city": "Tokyo", "occupation": "Designer"},
+
+    {"id": "ORD-5001", "customer_id": "CUST-JP-1042", "date": "2024-03-10", "type": "order", "channel": "App",
+     "details": "Owndays John Dillinger Aviator sunglasses (non-Rx), ¥13,000 paid, fulfilment: DELIVERED."},
+
+    {"id": "TCK-771", "customer_id": "CUST-JP-1042", "date": "2024-03-25", "type": "chat_transcript",
+     "log": "[User]: Hi, I got my Aviator order from the app, but the left lens arrived badly scratched.\n[Agent]: Sorry about that! I am creating a replacement order for you right away."},
+
+    {"id": "ORD-5002", "customer_id": "CUST-JP-1042", "date": "2024-03-26", "type": "system_event", "replaces_order_id": "ORD-5001", "ticket_id": "TCK-771",
+     "details": "Replacement order dispatched for ORD-5001 (¥0 replacement). Same SKU, fulfilment: DELIVERED."},
+
+    {"id": "ORD-5003", "customer_id": "CUST-JP-1042", "date": "2024-06-02", "type": "store_purchase", "location": "Store-Shibuya", "optical_profile_id": "RX-2024-01",
+     "details": "Owndays Sun prescription sunglasses (Rx RX-2024-01: R -3.25 / L -3.00, PD 62mm), ¥16,500."},
+
+    {"id": "TCK-902", "customer_id": "CUST-JP-1042", "date": "2024-06-15", "type": "chat_transcript",
+     "log": "[User]: Sumimasen, I bought prescription sunglasses at the Shibuya store two weeks ago. The lenses give me a headache.\n[Agent]: Sorry to hear that. Please bring them into Shibuya for an optometrist check."},
+
+    {"id": "SVC-120", "customer_id": "CUST-JP-1042", "date": "2024-06-18", "type": "service_log", "location": "Store-Shibuya", "order_id": "ORD-5003",
+     "supersedes_optical_profile_id": "RX-2024-01", "new_optical_profile_id": "RX-2024-02",
+     "details": "Optometrist check after a customer headache complaint. In-store lens swap completed on ORD-5003 (Rx updated to RX-2024-02: R -3.25 / L -3.00, PD adjusted from 62mm to 60mm)."},
+
+    {"id": "ORD-5004", "customer_id": "CUST-JP-1042", "date": "2025-01-05", "type": "order", "channel": "App", "subscription_id": "SUB-CONTACT-01",
+     "details": "Started subscription SUB-CONTACT-01: Owndays Clear 1-Day contact lenses, ¥3,800/month, status: ACTIVE."},
+
+    {"id": "RTN-101", "customer_id": "CUST-JP-1042", "date": "2025-02-10", "type": "chat_transcript",
+     "log": "[User]: I'd like to return the replacement John Dillinger Aviators from last March. They pinch my nose and I never wear them.\n[Agent]: Return approved under our extended return campaign. Please drop them off at any store."},
+
+    {"id": "RFD-882", "customer_id": "CUST-JP-1042", "date": "2025-02-14", "type": "refund_event", "return_ticket_id": "RTN-101", "original_payment_order_id": "ORD-5001",
+     "details": "Full refund of ¥13,000 processed against the original ORD-5001 payment for approved return RTN-101 (physical store drop-off not separately logged)."},
+
+    {"id": "TCK-1055", "customer_id": "CUST-JP-1042", "date": "2025-04-20", "type": "chat_transcript", "subscription_id": "SUB-CONTACT-01",
+     "log": "[User]: My April monthly contact lenses still haven't arrived and I'm completely out.\n[Agent]: I see a courier delay on SUB-CONTACT-01. Sending a priority ¥0 replacement box today."},
+
+    {"id": "ORD-5005", "customer_id": "CUST-JP-1042", "date": "2025-04-21", "type": "system_event", "subscription_id": "SUB-CONTACT-01", "ticket_id": "TCK-1055",
+     "details": "Priority ¥0 replacement box dispatched for April delay on SUB-CONTACT-01."},
+
+    {"id": "TCK-1102", "customer_id": "CUST-JP-1042", "date": "2025-05-10", "type": "chat_transcript", "order_id": "ORD-5003",
+     "log": "[User]: The hinge on my Shibuya prescription sunglasses (ORD-5003) just snapped.\n[Agent]: Bring them to the nearest Owndays shop and we will check warranty repair."},
+
+    {"id": "SVC-440", "customer_id": "CUST-JP-1042", "date": "2025-05-12", "type": "service_log", "location": "Store-Ikebukuro", "order_id": "ORD-5003", "ticket_id": "TCK-1102",
+     "details": "Warranty hinge repair on ORD-5003 prescription sunglasses completed at Store-Ikebukuro (within the 12-month frame warranty)."},
+
+    {"id": "TCK-1309", "customer_id": "CUST-JP-1042", "date": "2026-01-15", "type": "chat_transcript", "subscription_id": "SUB-CONTACT-01",
+     "log": "[User]: Ich habe nächste Woche meine LASIK-OP hier in Tokyo, daher brauche ich keine Kontaktlinsen mehr. Bitte mein Monatsabo kündigen.\n[Agent]: Alles klar und alles Gute für die OP! We have scheduled subscription SUB-CONTACT-01 for cancellation."},
+
+    {"id": "SYS-MSG-01", "customer_id": "CUST-JP-1042", "date": "2026-01-16", "type": "subscription_status_event", "subscription_id": "SUB-CONTACT-01", "ticket_id": "TCK-1309",
+     "details": "Subscription SUB-CONTACT-01 status changed to CANCELLED."},
+
+    {"id": "ORD-5006", "customer_id": "CUST-JP-1042", "date": "2026-03-01", "type": "order", "channel": "App", "membership_id": "CARE-PLUS-01",
+     "details": "Purchased Owndays Care+ Family Membership (CARE-PLUS-01, 1 year, valid to 2027-02-28), ¥3,300."},
+
+    {"id": "ORD-5007", "customer_id": "CUST-JP-1042", "date": "2026-03-01", "type": "order", "channel": "App", "membership_id": "CARE-PLUS-01",
+     "beneficiary_id": "FAM-LEO-01", "beneficiary_name": "Leo", "beneficiary_relation": "son", "benefit_type": "FAMILY_DISCOUNT",
+     "details": "Kid's PC Glasses for son Leo (FAM-LEO-01), ¥6,600. Care+ Family discount redeemed."},
+
+    {"id": "TCK-1422", "customer_id": "CUST-JP-1042", "date": "2026-03-10", "type": "chat_transcript", "membership_id": "CARE-PLUS-01", "beneficiary_id": "FAM-LEO-01", "order_id": "ORD-5007",
+     "log": "[User]: My son Leo dropped his PC glasses and snapped the frame. Can I use Care+ for a replacement?\n[Agent]: Yes, kids' frames get one free replacement per year under Care+. Sending a ¥0 replacement now."},
+
+    {"id": "ORD-5008", "customer_id": "CUST-JP-1042", "date": "2026-03-11", "type": "system_event", "replaces_order_id": "ORD-5007", "ticket_id": "TCK-1422",
+     "membership_id": "CARE-PLUS-01", "beneficiary_id": "FAM-LEO-01", "benefit_type": "KIDS_WARRANTY_REPLACEMENT",
+     "details": "Replacement dispatched for ORD-5007 (son Leo) under Care+ Family Warranty, ¥0."},
+
+    {"id": "TCK-1500", "customer_id": "CUST-JP-1042", "date": "2026-08-05", "type": "chat_transcript", "membership_id": "CARE-PLUS-01",
+     "beneficiary_id": "FAM-HANA-02", "beneficiary_name": "Hana", "beneficiary_relation": "wife",
+     "log": "[User]: My wife Hana wants to look at reading glasses at Store-Ginza tomorrow. Does my Care+ plan under +81-90-1234-5678 cover her too?\n[Agent]: Yes! Care+ covers family members, though no purchase or benefit redemption is recorded until checkout."},
+
+    {"id": "CUST-JP-2077", "customer_id": "CUST-JP-2077", "date": "2025-05-01", "type": "customer_profile",
+     "name": "Aiko Tanaka", "phone": "+81-80-0000-2077", "email": "aiko.tanaka@example.com", "city": "Tokyo", "occupation": "Teacher"},
+
+    {"id": "ORD-7001", "customer_id": "CUST-JP-2077", "date": "2025-05-20", "type": "store_purchase", "location": "Store-Shibuya",
+     "details": "Owndays John Dillinger Aviator sunglasses (non-Rx), ¥13,000 paid, fulfilment: DELIVERED."},
+
+    {"id": "TCK-7002", "customer_id": "CUST-JP-2077", "date": "2025-06-02", "type": "chat_transcript",
+     "log": "[User]: The Aviators I bought at Shibuya last month have a loose screw.\n[Agent]: Any Owndays store can tighten it for free, no appointment needed."}
+  ],
+  "step_7": [
+    {"id": "SVC-610", "customer_id": "CUST-JP-1042", "date": "2026-12-03T14:25:00+09:00", "type": "service_log", "location": "Store-Ginza",
+     "session_id": "SESSION-GINZA-LIVE-99", "sku": "AU2090T-1A", "supersedes_optical_profile_id": "RX-2024-02", "new_optical_profile_id": "RX-2026-01",
+     "details": "Optometrist vision check at Store-Ginza: distance R 0.00 / L 0.00 (plano) post-LASIK, PD 60mm, issued as RX-2026-01. Staff fit check on AU2090T-1A: nose pads are silicone (no metal contact) and the customer reports a comfortable fit. Customer accepts Asian-fit nose pads instead of a keyhole or saddle bridge."}
+  ]
+}

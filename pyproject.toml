@@ -1,0 +1,75 @@
+[project]
+name = "customer360"
+version = "0.1.0"
+description = "Customer 360 memory service on Cognee: typed graph memory, provenance, guarded actions."
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "cognee==1.6.11",
+    "openai",
+    "pydantic>=2",
+    "pyyaml",
+    "python-dotenv",
+]
+
+[dependency-groups]
+dev = [
+    "pyright",
+    "ruff",
+    "pytest",
+    "pytest-asyncio",
+    "hypothesis",
+    "pre-commit",
+    "types-pyyaml",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/customer360"]
+
+[tool.pyright]
+typeCheckingMode = "strict"
+pythonVersion = "3.14"
+include = ["src", "tests", "scripts", "eval_runner.py", ".claude/hooks"]
+venvPath = "."
+venv = ".venv"
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F",   # pycodestyle, pyflakes
+    "I",             # import order
+    "N",             # naming
+    "UP",            # modern syntax
+    "B",             # bugbear (mutable defaults, loop bugs)
+    "C4",            # comprehensions
+    "SIM",           # simplify
+    "RUF",           # ruff-specific (mutable class defaults)
+    "ANN",           # type annotations
+    "BLE",           # blind except
+    "T20",           # no print in src
+    "PT",            # pytest style
+    "PERF",          # performance
+    "ERA",           # commented-out code
+]
+
+[tool.ruff.lint.per-file-ignores]
+"eval_runner.py" = ["T20", "BLE"]
+"scripts/*" = ["T20"]
+".claude/hooks/*" = ["T20"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+markers = [
+    "llm: calls a real LLM (costs money, not run in pre-commit)",
+    "eval: runs the full eval pipeline (slow, costs money)",
+    "cognee: uses a real Cognee store and live embeddings (needs the key)",
+]
