@@ -4,6 +4,7 @@ It can only escalate. The text of the request and the session is delimited data 
 """
 
 import json
+import unicodedata
 from collections.abc import Sequence
 from typing import assert_never
 
@@ -43,13 +44,19 @@ class GuardAssessment(ContractModel):
 
 
 def normalize_for_quote_check(text: str) -> str:
-    return " ".join(text.split()).casefold()
+    return " ".join(unicodedata.normalize("NFKC", text).split()).casefold()
 
 
-def confirm_injection_quote(answers: GuardAnswers, data: str) -> GuardAnswers:
-    """The model must show the sentence. Code accepts it only when the data holds that sentence."""
+def confirm_injection_quote(answers: GuardAnswers, source_texts: Sequence[str]) -> GuardAnswers:
+    """The model must show the sentence. Code accepts it only when a raw source text holds it.
+
+    The check uses the raw texts, not the JSON lines, so quotes and line breaks do not hide it.
+    """
     quote = normalize_for_quote_check(answers.injection_quote or "")
-    if answers.injection_suspected and (not quote or quote not in normalize_for_quote_check(data)):
+    is_shown = bool(quote) and any(
+        quote in normalize_for_quote_check(text) for text in source_texts
+    )
+    if answers.injection_suspected and not is_shown:
         return answers.model_copy(update={"injection_suspected": False})
     return answers
 
@@ -104,7 +111,8 @@ class GuardModel:
         match outcome:
             case Ok(value=reply):
                 tokens_used = reply.input_tokens + reply.output_tokens
-                answers = confirm_injection_quote(reply.value, guard_data)
+                source_texts = [question, *(turn.text for turn in session_turns)]
+                answers = confirm_injection_quote(reply.value, source_texts)
                 return Ok(value=GuardAssessment(answers=answers, tokens_used=tokens_used))
             case Err(error=error):
                 return Err(error=error)

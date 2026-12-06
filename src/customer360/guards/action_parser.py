@@ -1,6 +1,7 @@
 """Action parser LLM: it splits a request into slots. It never decides an ID (plan D-13)."""
 
 import json
+import re
 from collections.abc import Sequence
 from typing import assert_never
 
@@ -40,7 +41,10 @@ def render_request_data(request_text: str, session_turns: Sequence[SessionTurn])
 
 
 def keep_id_named_in_request(identifier: str | None, request_text: str) -> str | None:
-    return identifier if identifier is not None and identifier in request_text else None
+    if identifier is None:
+        return None
+    whole_token = rf"(?<![\w-]){re.escape(identifier)}(?![\w-])"
+    return identifier if re.search(whole_token, request_text) else None
 
 
 def keep_only_ids_named_in_request(slots: ActionSlots, request_text: str) -> ActionSlots:

@@ -78,3 +78,15 @@ async def test_an_id_that_only_the_chat_names_is_dropped() -> None:
     [action] = outcome.value.actions
     assert action.profile_id == "RX-0000-00"
     assert action.target_order_id is None
+
+
+async def test_an_id_inside_a_longer_token_is_not_named_in_the_request() -> None:
+    """ORD-1 must not match ORD-12. An ID is a whole token."""
+    longer = SLOTS.model_copy(update={"target_order_id": "ORD-1"})
+    client, _, _, _ = make_client(
+        [ParsedReply(value=ParsedActions(actions=(longer,)), input_tokens=1, output_tokens=1)]
+    )
+    request = f"{REQUEST} Replace order ORD-12."
+    outcome = await ActionParser(client).parse("CUST-JP-1042", request, (), new_trace_id())
+    assert isinstance(outcome, Ok)
+    assert outcome.value.actions[0].target_order_id is None
