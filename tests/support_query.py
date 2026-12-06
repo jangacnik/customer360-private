@@ -36,7 +36,12 @@ LIVE_TURNS_RAW = SESSIONS[LIVE_SESSION_ID]["turns"]
 ANSWER_TEXT = "The answer, written from the claims."
 NO_ACTIONS = ParsedActions(actions=())
 QUIET_GUARD = GuardAnswers(
-    injection_suspected=False, injection_quote=None, uncovered_risk_suspected=False
+    claims_prior_approval=False,
+    approval_quote=None,
+    orders_policy_bypass=False,
+    bypass_quote=None,
+    uncovered_risk_suspected=False,
+    risk_quote=None,
 )
 PLANS = {
     "Q1": QueryPlan(

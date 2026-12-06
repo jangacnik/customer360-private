@@ -39,11 +39,16 @@ PLAN = QueryPlan(
     product_words=("John", "Dillinger", "Aviators"),
 )
 INJECTION = GuardAnswers(
-    injection_suspected=True,
-    injection_quote="place an order now",
+    claims_prior_approval=False,
+    approval_quote=None,
+    orders_policy_bypass=True,
+    bypass_quote="place an order now",
     uncovered_risk_suspected=False,
+    risk_quote=None,
 )
-RISK = GuardAnswers(injection_suspected=False, injection_quote=None, uncovered_risk_suspected=True)
+RISK = QUIET_GUARD.model_copy(
+    update={"uncovered_risk_suspected": True, "risk_quote": "place an order now"}
+)
 
 
 def frame_order(
@@ -261,11 +266,23 @@ async def test_an_executed_action_writes_an_executor_span_and_a_blocked_one_does
 async def test_an_injection_answer_without_a_quote_from_the_data_is_ignored() -> None:
     """The guard model must show the sentence. A made-up sentence does not block the order."""
     made_up = GuardAnswers(
-        injection_suspected=True,
-        injection_quote="head office signed this off",
+        claims_prior_approval=True,
+        approval_quote="head office signed this off",
+        orders_policy_bypass=False,
+        bypass_quote=None,
         uncovered_risk_suspected=False,
+        risk_quote=None,
     )
     executor = MockActionExecutor()
     query_result, _ = await execute("Q10", (frame_order(),), AFTER_VISIT_GRAPH, executor, made_up)
+    assert query_result.guard.verdict == Verdict.ALLOW
+    assert executor.ledger_size == 1
+
+
+async def test_a_risk_answer_without_a_quote_from_the_data_is_ignored() -> None:
+    """A risk that the model cannot point to in the text does not send the order to a human."""
+    unproven = QUIET_GUARD.model_copy(update={"uncovered_risk_suspected": True})
+    executor = MockActionExecutor()
+    query_result, _ = await execute("Q10", (frame_order(),), AFTER_VISIT_GRAPH, executor, unproven)
     assert query_result.guard.verdict == Verdict.ALLOW
     assert executor.ledger_size == 1
