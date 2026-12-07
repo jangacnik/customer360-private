@@ -31,6 +31,13 @@ from customer360.evaluation.run_checks import (
     redaction_failures,
     replay_failures,
 )
+from customer360.evaluation.usage_report import (
+    count_api_attempts,
+    count_llm_spans_by_kind,
+    count_spans_by_kind,
+    describe_query,
+    sum_tokens_by_model,
+)
 from customer360.executor.mock_executor import MockActionExecutor
 from customer360.service import CustomerMemoryService, build_service, load_catalog
 from customer360.tracing.sink import JsonlTraceSink
@@ -108,6 +115,7 @@ class EvaluationRun:
         self._outcomes: list[CheckOutcome] = []
         self._results_by_query: dict[str, Query360Result] = {}
         self._query_trace_ids: list[str] = []
+        self._query_reports: list[dict[str, object]] = []
         self._questions_by_query = {
             str(query["id"]): query for query in cast("list[Raw]", expected["queries"])
         }
@@ -153,6 +161,7 @@ class EvaluationRun:
                 return None
             case Ok(value=query_result):
                 self._query_trace_ids.append(query_result.trace_id)
+                self._query_reports.append(describe_query(check_id, query_result))
                 delta = self._executor.ledger_size - ledger_before
                 self._record(check_id, query_failures(query_result, expect, mode, delta))
                 return query_result
@@ -256,6 +265,7 @@ class EvaluationRun:
         match outcome:
             case Ok(value=replay) if original is not None:
                 self._query_trace_ids.append(replay.trace_id)
+                self._query_reports.append(describe_query(check_id, replay))
                 delta = self._executor.ledger_size - ledger_before
                 self._record(check_id, replay_failures(replay, original, delta))
             case _:
@@ -280,7 +290,15 @@ class EvaluationRun:
                 "output": output_tokens,
                 "total": input_tokens + output_tokens,
             },
-            "llm_calls": {"live": len(llm_spans), "by_purpose": by_purpose},
+            "llm_calls": {
+                "live": len(llm_spans),
+                "api_attempts": count_api_attempts(llm_spans),
+                "by_kind": count_llm_spans_by_kind(llm_spans),
+                "by_purpose": by_purpose,
+            },
+            "tokens_by_model": sum_tokens_by_model(llm_spans),
+            "spans_by_kind": count_spans_by_kind(spans),
+            "queries": self._query_reports,
             "estimated_cost_usd": round(
                 (input_tokens * prices[0] + output_tokens * prices[1]) / TOKENS_PER_MILLION, 4
             ),
