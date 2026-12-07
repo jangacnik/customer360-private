@@ -1,3 +1,15 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: The distill LLM call and the code that turns its answer into full TraitRecords.
+# WHY: Brief 5.2 / 6.3: provenance on every trait, set by code. Never promote an agent suggestion
+#   to a requirement.
+# HOW: ONE LLM call reads the whole session (one JSON line per turn) and proposes (trait_key,
+#   turn_ref, value). Code checks the turn exists, takes the speaker from the stored turn, sets
+#   source_type, category, status, IDs and times. Turns with no trait go to discarded_turns.
+# FITS IN: sessions/distillation.py.
+# ======================================================================
+
 """Own trait extraction (brief 6.3): the LLM reads the turns, code decides the provenance.
 
 The LLM names the trait, the turn and the value. Code sets the speaker and the source type from
@@ -33,6 +45,7 @@ from customer360.domain.vocabulary import (
 
 TRAIT_ID_LENGTH = 16
 KNOWN_TRAIT_KEYS = ", ".join(key.value for key in TraitKey)
+# NOTE: The prompt lists the six allowed keys; the schema enum enforces them anyway.
 EXTRACTION_INSTRUCTIONS = (
     "Read the session turns. Each line is a JSON object with a turn reference, the speaker and "
     "the text. Write one trait for each durable fact about the customer's eyes, health, frames "
@@ -46,12 +59,16 @@ EXTRACTION_INSTRUCTIONS = (
 )
 
 
+# NOTE: Same customer + key + turn -> same ID, so re-distilling updates nodes instead of adding
+#   duplicates.
 def make_trait_id(customer_id: str, trait_key: str, source_ref: str) -> str:
     """The same customer, key and turn always give the same ID."""
     digest = hashlib.sha256(f"{customer_id}|{trait_key}|{source_ref}".encode()).hexdigest()
     return f"TRAIT-{digest[:TRAIT_ID_LENGTH]}"
 
 
+# NOTE: json.dumps escapes newlines, so text inside one turn cannot pretend to be a new turn (small
+#   injection defence).
 def render_turns(turns: Sequence[SessionTurn]) -> str:
     """One JSON object per line. A newline in a text is escaped, so a turn cannot fake another."""
     return "\n".join(
@@ -68,12 +85,16 @@ def choose_source_type(speaker: Speaker) -> SourceType:
     match speaker:
         case Speaker.CUSTOMER:
             return SourceType.USER_REPORTED
+        # NOTE: Anything not said by the customer counts as agent_suggested.
+        # ISSUE: A staff or system turn is mapped to agent_suggested, never system_verified. Safe
+        #   (tighten-only), but a staff-confirmed fact in a chat can never clear a rule.
         case Speaker.AGENT | Speaker.STAFF | Speaker.SYSTEM:
             return SourceType.AGENT_SUGGESTED
         case _:
             assert_never(speaker)
 
 
+# NOTE: This is where 'an agent suggestion is always a suggestion' is enforced, in code.
 def choose_category_and_status(
     trait_key: TraitKey, source_type: SourceType
 ) -> tuple[TraitCategory, TraitStatus]:
@@ -140,6 +161,9 @@ class TraitExtractor:
         traits: dict[str, TraitRecord] = {}
         for extracted in extracted_traits:
             turn = turn_by_ref.get(extracted.turn_ref)
+            # NOTE: A trait that points to a turn that does not exist (LLM invention) is dropped.
+            # IMPROVE: it is dropped silently. Count it in the span so a hallucinated turn_ref is
+            #   visible.
             if turn is None:
                 continue
             source_type = choose_source_type(turn.speaker)
@@ -162,6 +186,9 @@ class TraitExtractor:
                 ),
             )
         source_refs = {trait.source_ref for trait in traits.values()}
+        # NOTE: Every turn appears either as a trait source or in discarded_turns (brief 5.2).
+        # ISSUE: The reason is always NO_DURABLE_TRAIT, also when the LLM simply missed a fact in
+        #   that turn.
         discarded = tuple(
             DiscardedTurn(turn_ref=turn.turn_ref, reason=DiscardReason.NO_DURABLE_TRAIT)
             for turn in session_turns

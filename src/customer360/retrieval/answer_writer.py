@@ -1,3 +1,11 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: The answer LLM call: writes prose from the claims and traits only.
+# WHY: The LLM never adds facts; tests ignore the prose.
+# FITS IN: last LLM call of query360. 16 calls per run.
+# ======================================================================
+
 """LLM answer writer that uses only the derived claims (plan D-17).
 
 The answer LLM sees the question, the claims and the traits. It never sees a record text or the
@@ -16,6 +24,9 @@ from customer360.domain.result import Err, Ok, Result
 from customer360.domain.span import TraceId
 from customer360.domain.vocabulary import LlmPurpose
 
+# ISSUE: The writer does not get the guard result, so for an action request the prose cannot
+#   explain why it was blocked or needs approval. IMPROVE: add verdict, codes and rationale to the
+#   evidence.
 ANSWER_INSTRUCTIONS = (
     "Answer the question of a staff member. Use only the claims and the traits in the data. "
     "State no fact that is not in a claim or a trait. If they do not cover the question, say what "

@@ -1,3 +1,13 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: query360 (brief 5.1): the read path and, in EXECUTE_ACTION mode, the action path.
+# FLOW: validate IDs -> planner LLM -> read session (only if active_session_id) -> load + filter
+#   graph -> traverse -> claims -> [EXECUTE_ACTION: parse, resolve, rules, guard model, execute] ->
+#   answer LLM -> Query360Result.
+# FITS IN: service.py exposes it; eval steps 5, 6, 8, 9.
+# ======================================================================
+
 """query360 in READ mode: plan, walk the graph, derive claims, write the answer (brief 5.1, 6.4).
 
 The graph of the customer comes from the dataset of the customer only, so a question can never
@@ -62,6 +72,7 @@ READ_OUTCOME = ActionOutcome(
 )
 
 
+# NOTE: An action always needs prescription facts, so EXECUTE_ACTION adds the prescriptions intent.
 def widen_plan_for_mode(plan: QueryPlan, mode: QueryMode) -> QueryPlan:
     """An action depends on the prescriptions, so the claims of an action request include them."""
     match mode:
@@ -74,6 +85,7 @@ def widen_plan_for_mode(plan: QueryPlan, mode: QueryMode) -> QueryPlan:
             assert_never(mode)
 
 
+# NOTE: Lifecycle + profile claims, plus try-on and next-step claims only when a session is active.
 def assemble_claims(
     snapshot: CustomerSnapshot,
     traits: Sequence[TraitRecord],
@@ -130,6 +142,7 @@ class QueryService:
             return Err(error=InvalidIdentifier())
         timer_start = time.perf_counter()
         trace_id = new_trace_id()
+        # NOTE: LLM call 1 (planner).
         plan_outcome = await self._planner.plan(customer_id, question, trace_id)
         match plan_outcome:
             case Err(error=plan_error):
@@ -146,6 +159,7 @@ class QueryService:
                 pass
             case _:
                 assert_never(session_outcome)
+        # NOTE: Reads only this customer's dataset (isolation by construction, INV-2).
         stored = await self._graph.read_graph(customer_id)
         plan = widen_plan_for_mode(planned.plan, mode)
         snapshot = build_snapshot(customer_id, stored.nodes, stored.edges)
@@ -161,6 +175,8 @@ class QueryService:
             claims,
             bool(session_turns),
         )
+        # NOTE: Guard rules get the FULL snapshot, not only the visited part, so a rule can see
+        #   every order and profile.
         action_result = await self._decide_actions(
             mode,
             customer_id,
@@ -178,6 +194,10 @@ class QueryService:
                 pass
             case _:
                 assert_never(action_result)
+        # IMPROVE: Execution already happened above. If this answer call fails, the action ran but
+        #   the caller gets an error. A retry replays safely through the idempotency key, but
+        #   writing the answer before executing, or returning the result without prose, would be
+        #   cleaner.
         answer_outcome = await self._writer.write(customer_id, question, claims, traits, trace_id)
         match answer_outcome:
             case Err(error=answer_error):
@@ -188,6 +208,8 @@ class QueryService:
                 assert_never(answer_outcome)
         return Ok(
             value=Query360Result(
+                # ISSUE: The brief says query_id is set by the eval runner (e.g. 'Q1'). We use the
+                #   trace_id.
                 query_id=trace_id,
                 trace_id=trace_id,
                 answer=written.answer,
@@ -207,6 +229,8 @@ class QueryService:
                 telemetry=Telemetry(
                     models_routed=self._route_models(action_outcome),
                     answer_llm_calls=1,
+                    # NOTE: The planner counts as a parse call (CLAUDE.md); the action parser adds
+                    #   one more.
                     parse_llm_calls=1 + action_outcome.parse_llm_calls,
                     guard_llm_calls=action_outcome.guard_llm_calls,
                     tokens_used=(
@@ -231,6 +255,7 @@ class QueryService:
         """A READ request never reaches the parser, the guard or the executor."""
         match mode:
             case QueryMode.READ:
+                # NOTE: INV-3: READ never reaches the parser, the guard model or the executor.
                 return Ok(value=READ_OUTCOME)
             case QueryMode.EXECUTE_ACTION:
                 return await self._actions.decide_and_execute_actions(

@@ -1,3 +1,13 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Compares the SKU tried on in the live session with the customer's traits: what matches
+#   (lightweight, resin) and what is unverified (Ultem material, bridge type, nose-pad material).
+# WHY: Brief 3.3: catalog.json is the only source of product facts; anything it does not state is
+#   unverified.
+# FITS IN: try-on claims (Q6) and the UNVERIFIED_FIT_HEALTH_CONSTRAINT rule.
+# ======================================================================
+
 """Three-valued match of catalog facts against traits: matches, conflicts, unverified.
 
 The catalog is the only source of product facts. A fact that it does not hold is unverified. It
@@ -25,6 +35,9 @@ from customer360.retrieval.claims import ClaimDraft
 
 # Brief 5.5 names the value "lightweight" but gives no weight limit. A frame whose catalog weight is
 # at most this many grams counts as light, for a customer who asks for a light frame.
+# ISSUE: Hand-picked thresholds and words ('light', 'feather', 'resin', 'ultem'). They are
+#   vocabulary, not data IDs, but a variant with other materials or wording would not match. A
+#   reviewer may call this data-specific.
 LIGHTWEIGHT_MAX_GRAMS = 10.0
 LIGHT_WORDS = ("light", "feather")
 RESIN_WORD = "resin"
@@ -47,6 +60,8 @@ def find_reported_trait(traits: Sequence[TraitRecord], trait_key: TraitKey) -> T
     )
 
 
+# ISSUE: Uses an isinstance if/elif chain, which CLAUDE.md forbids (use match). The same kind of
+#   slip as AGENT_LOG A4.
 def read_text(value: JsonValue | None) -> str:
     """A value field is a text, or a list of items. Both read as one lower case text without
     spaces and hidden characters, because the live model sometimes breaks a word."""
@@ -75,13 +90,19 @@ def match_sku_against_traits(entry: CatalogEntry, traits: Sequence[TraitRecord])
             matches.append(MatchedPreference.RESIN)
         if ULTEM_WORD in wanted_material and ULTEM_WORD not in published_material:
             unverified.append(UnverifiedAttribute.ULTEM_MATERIAL)
+        # ISSUE: Bridge type is always 'unverified' when a bridge preference exists; the catalog is
+        #   never checked for a bridge field. Correct for this catalog, but not general.
         if preference.value.get("bridge"):
             unverified.append(UnverifiedAttribute.BRIDGE_TYPE)
+    # ISSUE: nose_pad_material is always unverified when the trait exists; entry.nose_pad_spec is
+    #   never read. If a variant catalog states 'silicone', we would still flag it. IMPROVE: read
+    #   nose_pad_spec and only flag when it is missing or metal.
     if find_reported_trait(traits, TraitKey.AVOID_METAL_NOSE_PADS) is not None:
         unverified.append(UnverifiedAttribute.NOSE_PAD_MATERIAL)
     return SkuMatch(matches=tuple(matches), unverified=tuple(unverified))
 
 
+# NOTE: Runs only with an active session: the SKU comes from the live session's catalog attachment.
 def derive_try_on_claims(
     session_id: str, session_turns: Sequence[SessionTurn], traits: Sequence[TraitRecord]
 ) -> tuple[ClaimDraft, ...]:

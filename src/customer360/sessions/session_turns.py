@@ -1,3 +1,14 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: record_session_turn and read_session_turns.
+# WHY: Brief 4: live turns go to remember(..., self_improvement=False), never to permanent memory.
+#   Cognee entries have no speaker field, so each turn is stored as one JSON line with turn_ref,
+#   speaker, time, text and attachments.
+# FITS IN: eval steps 2, 4 and 9 record turns; query360 reads a session only when active_session_id
+#   is set; distill reads the whole session.
+# ======================================================================
+
 """Write and read redacted session turns in the Cognee session cache.
 
 A turn is one JSON line with its turn_ref, speaker, time, text and attached catalog record. The
@@ -34,6 +45,8 @@ from customer360.domain.vocabulary import SpanKind
 RAW_TURN_ADAPTER: TypeAdapter[RawSessionTurn] = TypeAdapter(RawSessionTurn)
 SESSION_TURN_ADAPTER: TypeAdapter[SessionTurn] = TypeAdapter(SessionTurn)
 MILLISECONDS_PER_SECOND = 1000
+# NOTE: turn_ref must look like '<session_id>#<number>'. A free-form ref could carry text or a
+#   phone number into traces.
 MAX_TURN_NUMBER_DIGITS = 6  # a turn number this short cannot hold a phone number
 
 
@@ -62,6 +75,8 @@ class InvalidIdentifier(ContractModel):
 type SessionTurnError = InvalidTurn | InvalidTurnReference | InvalidIdentifier
 
 
+# NOTE: Key is '<customer_id>:<session_id>'. A spike showed Cognee session reads do not check the
+#   dataset, so the customer ID in the key is what keeps sessions apart.
 def make_session_key(customer_id: str, session_id: str) -> str:
     return f"{customer_id}:{session_id}"
 
@@ -82,6 +97,8 @@ class SessionTurnService:
         self._trace_sink = trace_sink
         self._clock = clock
 
+    # NOTE: Validate -> check turn_ref -> redact text -> replace attachment SKU with its catalog
+    #   record -> store one JSON line -> session_write span. No LLM, no graph write.
     async def record_session_turn(
         self, customer_id: str, session_id: str, raw_turn: Mapping[str, object]
     ) -> Result[SessionTurn, SessionTurnError]:
@@ -127,6 +144,8 @@ class SessionTurnService:
         )
         return Ok(value=turn)
 
+    # NOTE: Parses every stored JSON line back to a SessionTurn. One bad line fails the whole read
+    #   (fail closed).
     async def read_session_turns(
         self, customer_id: str, session_id: str, trace_id: TraceId
     ) -> Result[tuple[SessionTurn, ...], InvalidTurn | InvalidIdentifier]:

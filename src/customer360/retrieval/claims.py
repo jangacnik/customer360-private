@@ -1,3 +1,14 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Lifecycle claims (subject, predicate, object, source_refs) as pure functions over the
+#   visited subgraph: orders, returns, refunds, tickets, service visits, subscriptions,
+#   memberships.
+# WHY: Brief 5.4: claims carry the facts behind the answer; assertions run on claims, never on
+#   prose. Same graph -> same claims on every run.
+# FITS IN: query_service.assemble_claims.
+# ======================================================================
+
 """Pure functions that derive claims from the visited subgraph (brief 5.5).
 
 The state of an order is never stored. Each state is computed here from the nodes and edges that
@@ -56,6 +67,9 @@ def order_claims(snapshot: CustomerSnapshot, order: NodeView) -> tuple[ClaimDraf
     return tuple(drafts)
 
 
+# NOTE: Separate state dimensions (brief 6.2): return state and refund state are computed
+#   independently. RETURN_RECEIVED is never derived because no store-receipt event exists, so Q1
+#   gets RETURN_APPROVED + physical_return_confirmed=false + REFUNDED.
 def return_and_refund_claims(snapshot: CustomerSnapshot, order: NodeView) -> tuple[ClaimDraft, ...]:
     """RETURN_RECEIVED needs a store-receipt event. No such event exists, so it is never derived."""
     drafts: list[ClaimDraft] = []
@@ -175,6 +189,7 @@ def membership_claims(snapshot: CustomerSnapshot, membership: NodeView) -> tuple
     return tuple(drafts)
 
 
+# NOTE: Entry point: walks every node type in the visited snapshot and collects its claims.
 def derive_lifecycle_claims(snapshot: CustomerSnapshot) -> tuple[Claim, ...]:
     """Claims about orders, tickets, visits, refunds, subscriptions and memberships."""
     drafts: list[ClaimDraft] = []

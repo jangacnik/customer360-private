@@ -1,3 +1,11 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Reads CustomerTrait nodes from the snapshot back into TraitRecords (traits_referenced in
+#   the result).
+# FITS IN: query_service.query360; guard rules also use these traits.
+# ======================================================================
+
 """The distilled traits of a snapshot, read back as TraitRecords with their provenance."""
 
 import json

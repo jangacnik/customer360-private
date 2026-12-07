@@ -1,3 +1,12 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Prescription status (ACTIVE / SUPERSEDED / INVALIDATED) and profile claims.
+# WHY: Brief 6.2 / 5.5: INVALIDATED takes precedence. A user-reported post-LASIK trait invalidates
+#   every profile issued before the LASIK date (tighten-only).
+# FITS IN: claims for Q6/Q7/Q10 and the SUPERSEDED_POST_LASIK_RX rule.
+# ======================================================================
+
 """Prescription status (DESIGN section 3): ACTIVE, SUPERSEDED or INVALIDATED.
 
 A user-reported post-LASIK trait invalidates every profile that was issued before the LASIK date.
@@ -21,6 +30,10 @@ from customer360.retrieval.claims import ClaimDraft, make_claim
 from customer360.retrieval.snapshot import CustomerSnapshot, NodeView
 
 
+# NOTE: Only if a user_reported post-LASIK trait exists. Date = the planned date from a ticket
+#   (TCK-1309), else the date of the turn that reported it.
+# ISSUE: It takes the earliest lasik_planned_on of ANY ticket, without checking it is the same
+#   LASIK the trait talks about.
 def find_lasik_date(snapshot: CustomerSnapshot, traits: Sequence[TraitRecord]) -> date | None:
     """The LASIK date of the ticket that names it, else the date of the turn that reported it."""
     reported = [
@@ -41,6 +54,7 @@ def find_lasik_date(snapshot: CustomerSnapshot, traits: Sequence[TraitRecord]) -
     return min(trait.observed_at.date() for trait in reported)
 
 
+# NOTE: Status is computed at read time; profile nodes are never changed (append-only).
 def choose_rx_status(
     snapshot: CustomerSnapshot, profile: NodeView, lasik_date: date | None
 ) -> RxStatus:

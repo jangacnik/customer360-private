@@ -1,3 +1,14 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: A typed, read-only view of one customer's graph: NodeView, EdgeView and CustomerSnapshot
+#   with outgoing / incoming / restrict helpers.
+# WHY: CLAUDE.md 'read only our DataPoint types': nodes without a business ID or with an unknown
+#   type (e.g. Cognee's improve() output) are dropped here, so they can never drive a claim or a
+#   verdict.
+# FITS IN: built once per query in query_service.py; used by traversal, claims and guard rules.
+# ======================================================================
+
 """The stored graph of one customer as a typed read model, with our node types only.
 
 Cognee can add its own nodes and edges, for example after improve(). They have no business ID or
@@ -86,6 +97,8 @@ class CustomerSnapshot(ContractModel):
             node for _business_id, node in sorted(self.nodes.items()) if node.node_type == node_type
         )
 
+    # NOTE: Claims are built on the restricted (visited) snapshot; guard rules get the full
+    #   snapshot.
     def restrict(self, business_ids: Collection[str]) -> CustomerSnapshot:
         """The part of the graph that was visited: those nodes and the edges between them."""
         kept = set(business_ids)
@@ -100,6 +113,7 @@ class CustomerSnapshot(ContractModel):
         )
 
 
+# NOTE: The allowlist filter. Anything not in NodeType / EdgeRelation is ignored.
 def build_snapshot(
     customer_id: str,
     stored_nodes: Mapping[str, Mapping[str, object]],

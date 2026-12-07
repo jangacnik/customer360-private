@@ -1,3 +1,13 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Bounded graph walk: from anchor nodes, breadth-first, both directions, only along the edges
+#   allowed for each intent.
+# WHY: Brief 6.4: fetch only the relevant k-hop neighbourhood; expected_results caps nodes_visited
+#   per query.
+# FITS IN: query_service.query360 after the planner.
+# ======================================================================
+
 """Deterministic per-intent traversal from the anchors with an edge allowlist and a node budget.
 
 The LLM names an intent. Code decides the anchors and walks the graph. It follows only the edges
@@ -14,8 +24,11 @@ from customer360.domain.vocabulary import EdgeRelation, NodeType, QueryIntent
 from customer360.ingestion.entity_resolution import split_words, words_match
 from customer360.retrieval.snapshot import CustomerSnapshot, EdgeView, NodeView
 
+# NOTE: Limits per walk: 4 hops, 20 nodes. Several intents can each add up to 20 nodes.
 MAX_HOPS = 4
 MAX_NODES = 20
+# NOTE: The edge allowlist per intent. E.g. order_lifecycle never follows HAS_TRAIT, so traits stay
+#   out of order questions.
 INTENT_RELATIONS: Mapping[QueryIntent, frozenset[EdgeRelation]] = {
     QueryIntent.ORDER_LIFECYCLE: frozenset(
         {
@@ -87,6 +100,8 @@ def count_matching_words(order: NodeView, product_words: Sequence[str]) -> int:
     )
 
 
+# NOTE: Anchors are IDs named in the question (only if they exist in this customer's snapshot, so a
+#   foreign ID is ignored), else orders matched by product words.
 def find_named_anchors(
     snapshot: CustomerSnapshot, intent: QueryIntent, plan: QueryPlan
 ) -> tuple[str, ...]:
@@ -112,6 +127,9 @@ def find_named_anchors(
     return ()
 
 
+# NOTE: Fallback: every node of the intent's anchor type.
+# IMPROVE: for a customer with many orders this fallback could hit the node cap. Fine for this data
+#   size.
 def find_anchors(
     snapshot: CustomerSnapshot, intent: QueryIntent, plan: QueryPlan
 ) -> tuple[str, ...]:
@@ -122,6 +140,8 @@ def find_anchors(
     return tuple(sorted(node.business_id for node in snapshot.nodes_of_type(ANCHOR_TYPES[intent])))
 
 
+# NOTE: Classic BFS with a seen-set. Direction comes from our own edge list, because Cognee's
+#   get_edges ignores direction.
 def walk(
     snapshot: CustomerSnapshot, anchors: Sequence[str], allowed: Collection[EdgeRelation]
 ) -> tuple[str, ...]:
@@ -176,6 +196,8 @@ def traverse(
             snapshot, [node for node in start if node in snapshot.nodes], allowed
         ):
             visited[business_id] = None
+    # NOTE: The SKU attached in the live session is added to the visited nodes only when a session
+    #   is active (INV-4).
     for turn in session_turns:
         for entry in turn.catalog_records:
             visited[entry.sku] = None

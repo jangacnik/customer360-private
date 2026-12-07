@@ -1,3 +1,11 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: recommended_next_step claims: IN_STORE_EYE_TEST when no usable prescription is left,
+#   PHYSICAL_FIT_CHECK when the frame has unverified attributes.
+# FITS IN: Q6 advisory answer.
+# ======================================================================
+
 """The recommended next step for staff: an eye test when no prescription is usable, a fit check
 when the frame has unverified attributes."""
 
