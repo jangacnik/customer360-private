@@ -1,3 +1,12 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Compares our enums with the vocabularies in expected_results.yaml and reports differences.
+# WHY: The hidden variant uses the same vocabularies. If the YAML and the code disagree, it is a
+#   fast, clear failure instead of a wrong check.
+# FITS IN: called by the eval runner side, never by src/ features (src/ must not read the YAML).
+# ======================================================================
+
 """Start-up check: the code vocabularies match the `vocabulary` section of the YAML."""
 
 from collections.abc import Mapping

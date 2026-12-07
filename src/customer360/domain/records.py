@@ -1,3 +1,13 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Typed versions of each events.json record type, as a discriminated union on `type`.
+# WHY: Parse, do not trust: the raw JSON is validated once at the edge. Date-only values become JST
+#   midnight.
+# FITS IN: ingestion/record_parsing.py validates into these; event_mapping.py maps them to
+#   DataPoints.
+# ======================================================================
+
 """Typed records of events.json (brief 7). Contact data arrives here already tokenized."""
 
 import re
@@ -12,6 +22,8 @@ from customer360.domain.vocabulary import RecordType
 DATE_ONLY_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
 JST_MIDNIGHT_SUFFIX = "T00:00:00+09:00"
 
+# NOTE: The profile record must hold a token, never a raw phone. Redaction runs before validation,
+#   so a raw phone fails here.
 type PhoneToken = Annotated[str, StringConstraints(pattern=r"^\[PHONE:[a-p]{12}\]$")]
 type EmailToken = Annotated[str, StringConstraints(pattern=r"^\[EMAIL:[a-p]{12}\]$")]
 
@@ -118,6 +130,7 @@ class SubscriptionStatusEventRecord(SourceRecordBase):
     ticket_id: str
 
 
+# NOTE: Pydantic picks the class by the `type` field (discriminated union).
 type SourceRecord = Annotated[
     CustomerProfileRecord
     | OrderRecord

@@ -1,3 +1,12 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: The event reader: one LLM call per record with free text, returning typed ReadFacts.
+# WHY: Key facts exist only in text. The LLM extracts; event_mapping.py decides what the facts may
+#   set.
+# FITS IN: ingestion_service.ingest_event step 2. 23 calls per full run, the largest share.
+# ======================================================================
+
 """Event reading: the LLM extracts typed facts from record text. Code decides what they set."""
 
 import hashlib
@@ -20,6 +29,8 @@ from customer360.domain.result import Err, Ok, Result
 from customer360.domain.span import TraceId
 from customer360.domain.vocabulary import LlmPurpose
 
+# NOTE: 'Fill a field only when the text says it' and 'never compute a date': the LLM gives
+#   offsets, code does date maths.
 READER_INSTRUCTIONS = (
     "Read the record text. Fill a field only when the text says it. "
     "Use null or false when the text is silent. "
@@ -57,6 +68,10 @@ class EventReader:
         free_text = free_text_of(record)
         if free_text is None:
             return Ok(value=ReadFacts())
+        # NOTE: Memo by content hash, so a re-ingest (INV-1) makes no LLM call and gets the same
+        #   facts.
+        # ISSUE: The memo is in memory only; it is lost when the process restarts. Fine for one
+        #   eval run, not for a service.
         content_hash = hashlib.sha256(record.model_dump_json().encode("utf-8")).hexdigest()
         known_facts = self._facts_by_content_hash.get(content_hash)
         if known_facts is not None:
@@ -64,6 +79,8 @@ class EventReader:
         request = LlmRequest(
             purpose=LlmPurpose.EVENT_READER,
             instructions=READER_INSTRUCTIONS,
+            # NOTE: The text goes in a delimited data field, which the prompt marks as data, not
+            #   instructions (injection defence).
             untrusted_data=free_text,
             customer_id=record.customer_id,
             trace_id=trace_id,

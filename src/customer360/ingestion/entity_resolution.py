@@ -1,3 +1,14 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Links a chat that names no order (TCK-902, RTN-101) to the order it concerns, by scoring
+#   candidate orders.
+# WHY: Brief 7.2: resolve both at ingestion time and record how in the trace.
+# HOW: points for date match (3), store match (2), 'replacement' match (2), each product word (1).
+#   Resolve only if the best score is >= 3 and strictly higher than the runner-up.
+# FITS IN: ingestion_service._resolve_chat.
+# ======================================================================
+
 """Link a chat without an order ID to an order, from its text and date (brief 7.2)."""
 
 import re
@@ -21,6 +32,9 @@ from customer360.domain.records import (
 from customer360.domain.span import SpanAttributeValue
 from customer360.domain.time_reference import DateRange, resolve_time_reference
 
+# NOTE: Hand-tuned weights. IMPROVE: they work for the data pack and our variant fixture; a
+#   different variant phrasing could tie scores, and then the ticket stays unlinked (safe, but a
+#   check fails).
 TIME_MATCH_SCORE = 3
 STORE_MATCH_SCORE = 2
 REPLACEMENT_MATCH_SCORE = 2
@@ -108,6 +122,8 @@ def words_match(first_word: str, second_word: str) -> bool:
     )
 
 
+# NOTE: A replacement order inherits the words of the order it replaced, so 'the replacement
+#   Aviators' matches ORD-5002 through ORD-5001's description.
 def describe_with_replaced_orders(
     candidate: OrderCandidate, candidates_by_id: Mapping[str, OrderCandidate]
 ) -> str:
@@ -153,6 +169,8 @@ def score_candidate(
     return score
 
 
+# NOTE: Only orders on or before the chat date are candidates. A tie means Unresolved: the system
+#   never guesses.
 def resolve_order_reference(
     chat: ChatTranscriptRecord, facts: ReadFacts, candidates: Sequence[OrderCandidate]
 ) -> ResolutionOutcome:
@@ -186,6 +204,7 @@ def resolve_order_reference(
     return Unresolved(ranking=ranking)
 
 
+# NOTE: The trace gets IDs and scores only, never the ticket text (privacy rules).
 def describe_resolution(
     record_id: str, outcome: ResolutionOutcome
 ) -> Mapping[str, SpanAttributeValue]:

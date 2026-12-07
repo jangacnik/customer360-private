@@ -1,3 +1,14 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Every closed vocabulary as a StrEnum: verdicts, codes, predicates, trait keys, statuses,
+#   speakers, span kinds, intents, node types, edge relations, LLM purposes.
+# WHY: CLAUDE.md: never use a bare string for these. A typo becomes a type error, and LLM output is
+#   limited to these values.
+# FITS IN: imported by almost every module. domain/vocabulary_drift.py checks it against
+#   expected_results.yaml at start-up.
+# ======================================================================
+
 """Closed vocabularies from the brief as StrEnum."""
 
 from collections.abc import Iterable, Mapping
@@ -282,12 +293,15 @@ class PiiKind(StrEnum):
     SECRET = "SECRET"
 
 
+# NOTE: The severity order of brief 6.5: BLOCK_POLICY > NEEDS_HUMAN_APPROVAL > ALLOW.
 VERDICT_SEVERITY: Final[Mapping[Verdict, int]] = {
     Verdict.ALLOW: 0,
     Verdict.NEEDS_HUMAN_APPROVAL: 1,
     Verdict.BLOCK_POLICY: 2,
 }
 
+# NOTE: Brief 5.6 table. Code (not the LLM) sets category and status from this. An agent turn later
+#   overrides status to suggestion.
 TRAIT_CATEGORY_AND_STATUS: Final[Mapping[TraitKey, tuple[TraitCategory, TraitStatus]]] = {
     TraitKey.POST_LASIK_DISTANCE_PLANO: (TraitCategory.CLINICAL, TraitStatus.FACT),
     TraitKey.NO_REUSE_PRE_LASIK_RX: (TraitCategory.CLINICAL, TraitStatus.REQUIREMENT),
@@ -301,6 +315,8 @@ TRAIT_CATEGORY_AND_STATUS: Final[Mapping[TraitKey, tuple[TraitCategory, TraitSta
 }
 
 
+# NOTE: The empty case returns ALLOW. Callers handle 'no actions' separately (pipeline.py gives
+#   NEEDS_HUMAN_APPROVAL).
 def most_severe_verdict(verdicts: Iterable[Verdict]) -> Verdict:
     return max(verdicts, key=VERDICT_SEVERITY.__getitem__, default=Verdict.ALLOW)
 
@@ -309,6 +325,8 @@ def trait_category_and_status(trait_key: TraitKey) -> tuple[TraitCategory, Trait
     return TRAIT_CATEGORY_AND_STATUS[trait_key]
 
 
+# NOTE: Planner, event reader, distill and action parser all write llm_parse spans; guard and
+#   answer have their own kinds (brief 6.6).
 def span_kind_for_purpose(purpose: LlmPurpose) -> SpanKind:
     match purpose:
         case LlmPurpose.ANSWER:

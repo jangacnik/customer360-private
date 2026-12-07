@@ -1,3 +1,10 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Guard output (brief 5.4): one ActionResult per action, plus the request-level GuardResult.
+# FITS IN: built in guards/pipeline.py; returned inside Query360Result.guard.
+# ======================================================================
+
 """Guard verdicts per action and for the whole request (brief 5.4, 6.5)."""
 
 from customer360.domain.contract.base import ContractModel

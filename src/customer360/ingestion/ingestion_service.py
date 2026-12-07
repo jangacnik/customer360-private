@@ -1,3 +1,12 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: ingest_event (brief 5.1) and store_traits (used by distill).
+# FLOW: parse+redact -> event reader LLM -> resolve unlinked chat -> map whole customer graph ->
+#   add_graph to Cognee -> ingestion span.
+# FITS IN: service.py wires it; eval runner steps 1 and 7.
+# ======================================================================
+
 """Ingestion service: one raw event in, the typed graph of its customer out (brief 5.1, 7.2).
 
 The service keeps the records of each customer. Each event rebuilds the whole graph of that
@@ -112,6 +121,10 @@ class IngestionService:
         self._clock = clock
         self._trace_sink = trace_sink
         self._catalog = catalog
+        # ISSUE: In-memory copies of each customer's records, resolutions and traits. The brief
+        #   says 'do not bypass Cognee with an in-memory map'. Reads still come from Cognee, so it
+        #   is a write-side cache, but state is lost on restart and a reviewer may ask. IMPROVE:
+        #   rebuild from Cognee, or map one record at a time.
         self._records_by_customer: dict[str, dict[str, IngestedRecord]] = {}
         self._resolutions_by_customer: dict[str, dict[str, str]] = {}
         self._traits_by_customer: dict[str, dict[str, TraitRecord]] = {}
@@ -126,6 +139,8 @@ class IngestionService:
                 return Err(error=parse_error)
             case Ok(value=record):
                 pass
+        # NOTE: Brief 5.1: a call must never write another customer's data. A mismatch is a typed
+        #   error.
         if record.customer_id != customer_id:
             return Err(error=CustomerMismatch())
         match await self._reader.read(record, trace_id):
@@ -135,6 +150,7 @@ class IngestionService:
                 pass
         known_records = self._records_by_customer.get(customer_id, {})
         previous = known_records.get(record.id)
+        # NOTE: A re-ingest keeps the first recorded_at, so INV-1 sees identical nodes.
         recorded_at = previous.recorded_at if previous is not None else self._clock.now()
         ingested_record = IngestedRecord(record=record, facts=facts, recorded_at=recorded_at)
         records = {**known_records, record.id: ingested_record}
@@ -174,6 +190,8 @@ class IngestionService:
         )
         return Ok(value=summary)
 
+    # NOTE: Distilled traits are added to the same rebuild, so the trait nodes and HAS_TRAIT edges
+    #   land in the customer's dataset.
     async def store_traits(
         self, customer_id: str, traits: Sequence[TraitRecord]
     ) -> Result[StoredTraits, MappingError]:
@@ -196,6 +214,8 @@ class IngestionService:
         self._traits_by_customer[customer_id] = known_traits
         return Ok(value=StoredTraits(trait_count=len(known_traits), node_count=len(graph.nodes)))
 
+    # NOTE: Runs entity_resolution for a chat with no foreign key and returns the link plus span
+    #   attributes (method, candidates, scores).
     def _resolve_chat(
         self,
         ingested_record: IngestedRecord,

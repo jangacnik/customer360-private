@@ -1,3 +1,16 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Maps typed records + read facts + resolutions to Cognee DataPoints and typed edges.
+# WHY: Brief 6.1: typed nodes and named edges, never generic Entity / RELATED_TO. Brief 6.2:
+#   separate state dimensions, append-only.
+# HOW: each record 'contributes' node drafts and link drafts; drafts are merged by business ID,
+#   instantiated, then edges are attached in a second pass (the graph has cycles).
+# FITS IN: ingestion_service.ingest_event and store_traits.
+# ISSUE: It rebuilds the WHOLE customer graph on every ingest (O(n) per call, O(n^2) per run). Fine
+#   for 24 records; a real service would map one record at a time.
+# ======================================================================
+
 """Map typed records, read facts and resolutions to DataPoints and edges (DESIGN section 2).
 
 A system record can set any state. A chat sets only a return approval, a cancellation request,
@@ -49,6 +62,8 @@ from customer360.domain.result import Err, Ok, Result
 from customer360.domain.time_reference import resolve_time_reference
 from customer360.domain.vocabulary import EdgeRelation, SubscriptionStatus
 
+# NOTE: The edge table of DESIGN.md section 2. attach_links refuses any edge not in it (a bug
+#   raises).
 ALLOWED_LINKS = frozenset(
     (spec.source_type, spec.relation, spec.target_type) for spec in EDGE_SPECS
 )
@@ -300,6 +315,8 @@ def contribute_system_event(ingested: IngestedRecord, record: SystemEventRecord)
     )
 
 
+# NOTE: A chat can only set weak facts: return approval, cancellation request, language, LASIK
+#   date. RETURN_INITIATED vs REPORTED_IN depends on return_approved.
 def contribute_chat(
     ingested: IngestedRecord, record: ChatTranscriptRecord, order_by_chat_id: Mapping[str, str]
 ) -> Contribution:
@@ -340,6 +357,8 @@ def contribute_chat(
     )
 
 
+# NOTE: A service log is a system record. It can create a verified profile (VERIFIED_BY), supersede
+#   an old one (SUPERSEDED_BY) and record a fit check (FIT_CHECKED). SVC-610 uses all three.
 def contribute_service_log(
     ingested: IngestedRecord, record: ServiceLogRecord, catalog: Mapping[str, CatalogEntry]
 ) -> Contribution:
@@ -372,6 +391,8 @@ def contribute_service_log(
     return Contribution(nodes=tuple(nodes), links=tuple(links))
 
 
+# NOTE: REFUNDED_BY goes to the returned order (from the return ticket, ORD-5002).
+#   REFUND_CHARGED_AGAINST goes to the paid order (ORD-5001). Q1 checks both.
 def contribute_refund(
     ingested: IngestedRecord, record: RefundEventRecord, order_by_chat_id: Mapping[str, str]
 ) -> Contribution:
@@ -402,6 +423,8 @@ def contribute_status_event(
     return contribution
 
 
+# NOTE: Distilled traits become CustomerTrait nodes with a HAS_TRAIT edge. Provenance is stored on
+#   the node.
 def contribute_trait(trait: TraitRecord) -> Contribution:
     """A distilled trait is a node of its customer. The node keeps the provenance of the trait."""
     node = NodeDraft(
@@ -464,6 +487,8 @@ def find_orders_of_chats(
     return order_by_chat_id
 
 
+# NOTE: Several records can mention the same node (e.g. a store). Earliest times win; a known value
+#   beats None.
 def merge_node_drafts(
     drafts: Iterable[NodeDraft],
 ) -> Result[Mapping[str, NodeDraft], ConflictingNodeType]:
@@ -519,6 +544,10 @@ def instantiate_nodes(
     return Ok(value=nodes)
 
 
+# NOTE: Links to a node we do not have are skipped and counted (skipped_link_count in the ingestion
+#   span).
+# IMPROVE: a skipped link is silent apart from that count. A warning-level check would catch a
+#   missing record sooner.
 def attach_links(
     nodes: Mapping[str, CustomerScopedDataPoint], links: Iterable[LinkDraft]
 ) -> tuple[str, ...]:
@@ -546,6 +575,8 @@ def attach_links(
     return tuple(skipped)
 
 
+# NOTE: One customer per call; mixed customers is a typed error. This is how isolation holds at the
+#   mapping level.
 def map_records_to_graph(
     ingested: Sequence[IngestedRecord],
     resolutions: Mapping[str, str],

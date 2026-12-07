@@ -1,3 +1,12 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: TraitRecord, DiscardedTurn and DistillResult (brief 5.2).
+# WHY: Every trait carries provenance: source_type, speaker, source_ref (turn), observed_at,
+#   recorded_at.
+# FITS IN: sessions/trait_extraction.py builds them; ingestion_service.store_traits saves them.
+# ======================================================================
+
 """Distilled traits and the distill result (brief 5.2)."""
 
 from collections.abc import Mapping
@@ -18,6 +27,8 @@ from customer360.domain.vocabulary import (
 class TraitRecord(ContractModel):
     trait_id: str
     customer_id: str
+    # ISSUE: trait_key is a plain str, but CLAUDE.md says closed vocabularies are StrEnum. The
+    #   brief allows extra keys, which may be why. TraitKey is enforced earlier, in the LLM schema.
     trait_key: str
     category: TraitCategory
     status: TraitStatus

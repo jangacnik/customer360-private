@@ -1,3 +1,12 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: The trace span model (OpenTelemetry field names), trace and span ID generators, and the
+#   sink protocol.
+# WHY: Brief 6.6: structured spans in traces/run_trace.jsonl, correlated by trace_id.
+# FITS IN: every feature writes spans through a SpanSink; tracing/sink.py writes them to the file.
+# ======================================================================
+
 """Span model with OpenTelemetry field names, trace and span IDs, and the sink protocol."""
 
 import re
@@ -30,6 +39,8 @@ class Span(ContractModel):
     attributes: Mapping[str, SpanAttributeValue]
 
 
+# NOTE: A 9-digit run in an ID could look like a phone number to the redaction scan (INV-7), so
+#   such IDs are re-drawn.
 def random_hex_without_long_digit_runs(byte_count: int) -> str:
     """A run of 9 digits can look like a phone number to the trace mask and to a phone scan."""
     while True:

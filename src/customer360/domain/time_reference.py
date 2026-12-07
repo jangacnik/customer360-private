@@ -1,3 +1,13 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Relative dates from text ('two weeks ago', 'last March') and the pure functions that
+#   resolve them to dates.
+# WHY: Brief 3.2: resolve relative dates against the date of the event that contains them.
+# FITS IN: ReadFacts.referenced_time / lasik_reference -> entity_resolution.py and
+#   event_mapping.py.
+# ======================================================================
+
 """Time references: the LLM reads an offset or a month name, code computes the date."""
 
 import calendar
@@ -38,6 +48,7 @@ class DateRange(ContractModel):
     end: date
 
 
+# NOTE: Clamps the day: 31 Jan + 1 month = 28/29 Feb.
 def shift_months(day: date, months: int) -> date:
     month_index = day.year * MONTHS_PER_YEAR + (day.month - 1) + months
     year, month_zero_based = divmod(month_index, MONTHS_PER_YEAR)
@@ -61,6 +72,8 @@ def resolve_relative_offset(offset: RelativeOffset, anchor_date: date) -> date:
             assert_never(offset.unit)
 
 
+# NOTE: 'last March' = the latest March before the event month. A chat in February 2025 -> March
+#   2024.
 def resolve_named_past_month(named_month: NamedPastMonth, anchor_date: date) -> DateRange:
     year = anchor_date.year if named_month.month < anchor_date.month else anchor_date.year - 1
     last_day = calendar.monthrange(year, named_month.month)[1]

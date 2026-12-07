@@ -1,3 +1,11 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Session turn models: the raw turn from the caller, the stored (redacted) turn, the derived
+#   turn for improve(), and the improve() stage summary.
+# FITS IN: sessions/session_turns.py and sessions/distillation.py.
+# ======================================================================
+
 """Session turns: the raw turn of the caller, and the redacted turn that we store."""
 
 from collections.abc import Mapping
@@ -19,6 +27,8 @@ class CatalogAttachmentReference(BaseModel):
     sku: str
 
 
+# NOTE: extra='ignore': unknown keys (e.g. source_file on an attachment) are dropped, so no stray
+#   text is stored.
 class RawSessionTurn(BaseModel):
     """A turn as the caller sends it. Unknown keys are ignored, so no stray text is stored."""
 
@@ -46,6 +56,8 @@ class SessionTurn(ContractModel):
     catalog_records: tuple[CatalogEntry, ...] = ()
 
 
+# NOTE: Brief option (a): improve() only ever sees these: kept turns, redacted, tagged with their
+#   trait keys.
 class DerivedTurn(ContractModel):
     """A kept turn of the cleaned session that improve() reads, tagged with its trait keys."""
 
@@ -56,6 +68,8 @@ class DerivedTurn(ContractModel):
     trait_keys: tuple[TraitKey, ...]
 
 
+# ISSUE: Built by the adapter but thrown away by distillation.py. Nothing checks that only
+#   persist_session_qa ran. IMPROVE: assert the statuses and trace them.
 class ImproveSummary(ContractModel):
     """The status of each improve() stage, by name. Only persist_session_qa is meant to run."""
 

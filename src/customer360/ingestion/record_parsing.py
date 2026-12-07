@@ -1,3 +1,11 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Raw event dict -> typed SourceRecord, with PII redacted first.
+# WHY: Redaction runs before validation, storage, prompts and traces (CLAUDE.md privacy rules).
+# FITS IN: first step of ingestion_service.ingest_event.
+# ======================================================================
+
 """Parse a raw record into a typed record. Contact data and free text are redacted first."""
 
 from collections.abc import Mapping
@@ -27,6 +35,8 @@ class InvalidRecord(ContractModel):
 type RecordParseError = UnknownRecordType | InvalidRecord
 
 
+# NOTE: phone/email fields become keyed tokens; every other text field gets free-text redaction;
+#   IDs, type and date stay as they are.
 def redact_field(field_name: str, value: object, customer_id: str, redactor: Redactor) -> object:
     match value:
         case str() if field_name == "phone":
@@ -47,6 +57,7 @@ def has_known_record_type(raw: Mapping[str, object]) -> bool:
             return False
 
 
+# NOTE: An unknown `type` is a typed error (UnknownRecordType), not an exception.
 def parse_record(
     raw: Mapping[str, object], redactor: Redactor
 ) -> Result[SourceRecord, RecordParseError]:
