@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from typing import cast
 
 from customer360.domain.contract.query_result import Query360Result
+from customer360.domain.contract.traits import DistillResult, TraitRecord
 from customer360.domain.vocabulary import SpanKind
 
 LLM_CALL_KIND_BY_SPAN_KIND = {
@@ -54,16 +55,85 @@ def count_spans_by_kind(spans: Sequence[Mapping[str, object]]) -> dict[str, int]
     return counts
 
 
-def describe_query(check_id: str, query_result: Query360Result) -> dict[str, object]:
-    """Brief 5.4: the telemetry and the guard outcome of one query360 call. IDs and counts only."""
+def describe_trait(trait: TraitRecord) -> dict[str, object]:
+    """The trait fields that expected_results.yaml matches on. Only the keys of the value."""
     return {
-        "check_id": check_id,
+        "trait_key": trait.trait_key,
+        "category": trait.category.value,
+        "status": trait.status.value,
+        "source_type": trait.source_type.value,
+        "speaker": trait.speaker.value,
+        "source_ref": trait.source_ref,
+        "value_keys": sorted(trait.value),
+    }
+
+
+def describe_distill_result(distill_result: DistillResult) -> dict[str, object]:
+    return {
+        "traits": [describe_trait(trait) for trait in distill_result.traits],
+        "discarded_turns": [
+            {"turn_ref": turn.turn_ref, "reason": turn.reason.value}
+            for turn in distill_result.discarded_turns
+        ],
+    }
+
+
+def describe_action_results(query_result: Query360Result) -> list[dict[str, object]]:
+    return [
+        {
+            "action_type": action_result.action_type.value,
+            "verdict": action_result.verdict.value,
+            "violation_codes": [code.value for code in action_result.violation_codes],
+            "approval_reasons": [code.value for code in action_result.approval_reasons],
+            "target_resource_id": action.target_resource_id,
+            "params": action.params.model_dump(mode="json"),
+        }
+        for action_result, action in zip(
+            query_result.guard.action_results, query_result.proposed_actions, strict=True
+        )
+    ]
+
+
+def describe_query_result(
+    call: Mapping[str, object], query_result: Query360Result, executor_delta: int
+) -> dict[str, object]:
+    """The result of one query360 call in the layout of the `expect` block of the YAML.
+
+    It holds IDs, codes, counts and numbers. It holds no question and no answer text.
+    """
+    guard = query_result.guard
+    return {
+        **{name: call[name] for name in ("id", "step") if name in call},
+        "customer_id": call["customer_id"],
+        "mode": call["mode"],
+        "active_session_id": call.get("active_session_id"),
         "trace_id": query_result.trace_id,
-        "guard_verdict": query_result.guard.verdict.value,
-        "guard_model_used": query_result.guard.guard_model_used,
-        "nodes_visited": len(query_result.nodes_visited),
-        "claims": len(query_result.claims),
-        "proposed_actions": len(query_result.proposed_actions),
-        "executed_actions": len(query_result.executed_actions),
+        "nodes": {
+            "visited": list(query_result.nodes_visited),
+            "count": len(query_result.nodes_visited),
+        },
+        "claims": [
+            {"subject": claim.subject, "predicate": claim.predicate.value, "object": claim.object}
+            for claim in query_result.claims
+        ],
+        "traits": [describe_trait(trait) for trait in query_result.traits_referenced],
+        "session_memory_hit": query_result.session_memory_hit,
+        "guard": {
+            "verdict": guard.verdict.value,
+            "deterministic_checks_passed": guard.deterministic_checks_passed,
+            "guard_model_used": guard.guard_model_used,
+            "violation_codes": [code.value for code in guard.violation_codes],
+            "approval_reasons": [code.value for code in guard.approval_reasons],
+        },
+        "action_results": describe_action_results(query_result),
+        "actions": {
+            "proposed_count": len(query_result.proposed_actions),
+            "executed_count": len(query_result.executed_actions),
+            "executor_delta": executor_delta,
+            "executions": [
+                {"execution_id": execution.execution_id, "replayed": execution.replayed}
+                for execution in query_result.executed_actions
+            ],
+        },
         "telemetry": query_result.telemetry.model_dump(mode="json"),
     }

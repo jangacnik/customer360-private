@@ -35,7 +35,8 @@ from customer360.evaluation.usage_report import (
     count_api_attempts,
     count_llm_spans_by_kind,
     count_spans_by_kind,
-    describe_query,
+    describe_distill_result,
+    describe_query_result,
     sum_tokens_by_model,
 )
 from customer360.executor.mock_executor import MockActionExecutor
@@ -56,6 +57,7 @@ class CheckOutcome(ContractModel):
     check_id: str
     passed: bool
     failures: tuple[str, ...]
+    actual: Mapping[str, object] | None = None
 
 
 def read_step_times(clock_block: Mapping[str, str]) -> dict[int, datetime]:
@@ -115,14 +117,24 @@ class EvaluationRun:
         self._outcomes: list[CheckOutcome] = []
         self._results_by_query: dict[str, Query360Result] = {}
         self._query_trace_ids: list[str] = []
-        self._query_reports: list[dict[str, object]] = []
+        self._actuals_by_check: dict[str, Mapping[str, object]] = {}
         self._questions_by_query = {
             str(query["id"]): query for query in cast("list[Raw]", expected["queries"])
         }
 
-    def _record(self, check_id: str, failures: Sequence[str]) -> None:
+    def _record(
+        self,
+        check_id: str,
+        failures: Sequence[str],
+        actual: Mapping[str, object] | None = None,
+    ) -> None:
         self._outcomes.append(
-            CheckOutcome(check_id=check_id, passed=not failures, failures=tuple(failures))
+            CheckOutcome(
+                check_id=check_id,
+                passed=not failures,
+                failures=tuple(failures),
+                actual=actual if actual is not None else self._actuals_by_check.get(check_id),
+            )
         )
 
     async def _ingest(self, records: Sequence[Raw]) -> list[str]:
@@ -161,8 +173,8 @@ class EvaluationRun:
                 return None
             case Ok(value=query_result):
                 self._query_trace_ids.append(query_result.trace_id)
-                self._query_reports.append(describe_query(check_id, query_result))
                 delta = self._executor.ledger_size - ledger_before
+                self._actuals_by_check[check_id] = describe_query_result(call, query_result, delta)
                 self._record(check_id, query_failures(query_result, expect, mode, delta))
                 return query_result
 
@@ -214,6 +226,7 @@ class EvaluationRun:
                     self._record(
                         str(check["id"]),
                         distill_failures(distill_result, cast("Raw", check["expect"])),
+                        describe_distill_result(distill_result),
                     )
 
     async def _run_invariant(self, invariant: Raw) -> None:
@@ -225,7 +238,11 @@ class EvaluationRun:
             before = await self._graph_counts()
             failures = await self._ingest(self._events["step_1"])
             after = await self._graph_counts()
-            self._record(invariant_id, [*failures, *count_failures(before, after)])
+            self._record(
+                invariant_id,
+                [*failures, *count_failures(before, after)],
+                {"graph_counts_before": before, "graph_counts_after": after},
+            )
         elif "calls" in invariant:
             await self._run_isolation_calls(invariant)
         elif "replay_of" in cast("Raw", invariant["call"]):
@@ -242,7 +259,17 @@ class EvaluationRun:
                 failure for outcome in self._outcomes[count_before:] for failure in outcome.failures
             ]
             del self._outcomes[count_before:]
-        self._record(str(invariant["id"]), failures)
+        self._record(
+            str(invariant["id"]),
+            failures,
+            {
+                "calls": [
+                    self._actuals_by_check[f"{invariant['id']}.{index}"]
+                    for index in range(len(cast("list[Raw]", invariant["calls"])))
+                    if f"{invariant['id']}.{index}" in self._actuals_by_check
+                ]
+            },
+        )
 
     async def _run_single_call_invariant(self, invariant: Raw) -> None:
         call = dict(cast("Raw", invariant["call"]))
@@ -265,8 +292,10 @@ class EvaluationRun:
         match outcome:
             case Ok(value=replay) if original is not None:
                 self._query_trace_ids.append(replay.trace_id)
-                self._query_reports.append(describe_query(check_id, replay))
                 delta = self._executor.ledger_size - ledger_before
+                self._actuals_by_check[check_id] = describe_query_result(
+                    source_query, replay, delta
+                )
                 self._record(check_id, replay_failures(replay, original, delta))
             case _:
                 self._record(check_id, ["the replay did not return a result"])
@@ -298,7 +327,6 @@ class EvaluationRun:
             },
             "tokens_by_model": sum_tokens_by_model(llm_spans),
             "spans_by_kind": count_spans_by_kind(spans),
-            "queries": self._query_reports,
             "estimated_cost_usd": round(
                 (input_tokens * prices[0] + output_tokens * prices[1]) / TOKENS_PER_MILLION, 4
             ),
@@ -311,7 +339,12 @@ class EvaluationRun:
         report = {
             "passed": passed,
             "checks": [
-                {"id": outcome.check_id, "passed": outcome.passed, "failures": outcome.failures}
+                {
+                    "id": outcome.check_id,
+                    "passed": outcome.passed,
+                    "failures": outcome.failures,
+                    "actual": outcome.actual,
+                }
                 for outcome in self._outcomes
             ],
             **self._usage(spans),
@@ -348,6 +381,11 @@ class EvaluationRun:
             redaction_failures(
                 scanned, spans, self._query_trace_ids, os.environ, cast("Raw", invariant["expect"])
             ),
+            {
+                "files_scanned": sorted(scanned),
+                "span_kinds_present": sorted({str(span["name"]) for span in spans}),
+                "query_trace_ids": self._query_trace_ids,
+            },
         )
 
 
