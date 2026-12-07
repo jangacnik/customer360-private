@@ -1,3 +1,12 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: The Cognee adapter: reset, add_graph, session entries, improve, read_graph, one dataset
+#   scope per customer.
+# WHY: Isolation by construction: every call enters the customer's dataset context first.
+# FITS IN: used by ingestion, sessions, distillation and query_service.
+# ======================================================================
+
 """Typed wrapper around Cognee: one dataset per customer, add_data_points, graph reads, prune."""
 
 # Cognee ships no type stubs, so its return values are unknown to pyright. They stop here.
@@ -38,6 +47,7 @@ class StoredGraph(ContractModel):
     other_node_count: int
 
 
+# NOTE: Hashed name, so a customer ID with odd characters cannot collide or escape.
 def dataset_name_for(customer_id: str) -> str:
     """A hash, so two different customer IDs never share a dataset."""
     return "customer_" + hashlib.sha256(customer_id.encode("utf-8")).hexdigest()[:16]
@@ -76,6 +86,8 @@ class CogneeStore:
             entries = await get_session(session_id=session_key)
         return tuple(str(entry.answer) for entry in entries)
 
+    # NOTE: Which stages run is decided ONLY by IMPROVE_STAGES_DISABLED in the environment.
+    #   persist_session_qa always runs (Cognee marks it fatal).
     async def improve_session(self, customer_id: str, session_key: str) -> ImproveSummary:
         """Run improve() on one session. Only the stages that the environment allows will run."""
         await self._scope_for(customer_id)
@@ -86,6 +98,10 @@ class CogneeStore:
             stage_statuses={str(stage.stage): str(stage.status) for stage in outcome.stages}
         )
 
+    # NOTE: Reads the whole customer graph and maps Cognee UUIDs to business IDs. Nodes without
+    #   business_id (Cognee's own output) are only counted in other_node_count.
+    # IMPROVE: whole-graph read per query; fine for small customers, a real system would query the
+    #   k-hop neighbourhood in the DB.
     async def read_graph(self, customer_id: str) -> StoredGraph:
         scope = await self._scope_for(customer_id)
         async with set_database_global_context_variables(scope.dataset_id, scope.user_id):
@@ -116,6 +132,7 @@ class CogneeStore:
             nodes=nodes, edges=edges, other_node_count=len(raw_nodes) - len(business_id_by_node_id)
         )
 
+    # NOTE: Scopes are cached for the run and cleared on reset (dataset IDs change after prune).
     async def _scope_for(self, customer_id: str) -> CustomerScope:
         known_scope = self._scope_by_customer_id.get(customer_id)
         if known_scope is not None:

@@ -1,3 +1,11 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: The one try/except around Pydantic validation: returns Ok(value) or Err(ValidationProblems
+#   with a short summary, no input values).
+# WHY: Error details must not carry PII into traces.
+# ======================================================================
+
 """The one place that turns a Pydantic validation exception into an Err."""
 
 from pydantic import TypeAdapter, ValidationError

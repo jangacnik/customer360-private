@@ -1,3 +1,12 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Typed nodes: Customer, Order, Ticket, ServiceVisit, OpticalProfile, Subscription,
+#   Membership, RetailStore, ProductSku, FamilyMember.
+# WHY: Brief 6.1: typed nodes, never generic Entity. Edges are fields (Cognee turns DataPoint
+#   fields into edges).
+# ======================================================================
+
 """Entity DataPoints: customer, family, stores, SKUs, orders, tickets, visits, plans, Rx."""
 
 # Field(default_factory=list) has no element type for pyright.

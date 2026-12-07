@@ -1,3 +1,11 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Checks that customer_id / session_id are plain IDs (letters, digits, . _ -, max 64) and
+#   contain no PII.
+# WHY: IDs go into traces and session keys; a phone number as an ID would leak.
+# ======================================================================
+
 """A caller ID reaches keys, spans and logs, so it must be a plain ID without personal data."""
 
 import re

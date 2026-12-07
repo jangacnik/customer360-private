@@ -1,3 +1,13 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: CustomerMemoryService: the four public operations (ingest_event, record_session_turn,
+#   distill_session, query360) and build_service, which wires every dependency.
+# WHY: Composition root: the only place that knows concrete classes; features depend on protocols,
+#   so tests swap in fakes.
+# FITS IN: entry layer; eval runner uses it.
+# ======================================================================
+
 """The four service operations of the brief (section 5.1), wired to their dependencies."""
 
 import json
@@ -56,6 +66,8 @@ def load_catalog(catalog_path: Path) -> Mapping[str, CatalogEntry]:
     }
 
 
+# NOTE: One StructuredLlmClient and one Redactor shared by all features. Model per purpose comes
+#   from settings.
 def build_service(
     *,
     settings: Settings,

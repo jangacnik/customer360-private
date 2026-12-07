@@ -1,3 +1,13 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: The guard LLM call: yes/no questions (claims prior approval? orders a policy bypass?
+#   uncovered risk?) with a required quote.
+# WHY: Brief 6.5: the guard model may only escalate. A 'yes' about injection counts only if its
+#   quote is really in the request or chat text (anti-hallucination).
+# FITS IN: guards/pipeline.py, only when no rule blocks. 4 calls per run.
+# ======================================================================
+
 """Guard model: narrow yes/no questions about the request and the live session.
 
 It can only escalate. The text of the request and the session is delimited data (CLAUDE.md 4).
@@ -53,6 +63,8 @@ def normalize_for_quote_check(text: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", text).split()).casefold()
 
 
+# NOTE: NFKC + whitespace + casefold before the substring test, so formatting differences do not
+#   hide a real quote.
 def is_quote_shown(quote: str | None, source_texts: Sequence[str]) -> bool:
     """The quote must be in one raw text. The JSON lines would hide quote marks and line breaks."""
     normalized_quote = normalize_for_quote_check(quote or "")
@@ -61,6 +73,8 @@ def is_quote_shown(quote: str | None, source_texts: Sequence[str]) -> bool:
     )
 
 
+# ISSUE: An injection 'yes' WITHOUT a valid quote is ignored (treated as no), not escalated to
+#   human approval. A stricter tighten-only design would send it to NEEDS_HUMAN_APPROVAL.
 def is_injection_confirmed(answers: GuardAnswers, source_texts: Sequence[str]) -> bool:
     """A "yes" counts only when its quote is in the data. An answer without proof is ignored."""
     return (

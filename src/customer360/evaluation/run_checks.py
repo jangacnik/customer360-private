@@ -1,3 +1,12 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Checks that span several calls: global rules for every query (READ has no side effects; no
+#   execution without ALLOW), distill checks, INV-1 count checks, INV-6 replay checks, INV-7
+#   redaction scan of traces and results.
+# FITS IN: evaluation/runner.py.
+# ======================================================================
+
 """Checks of a whole run: global rules, distill, counts, replay and the redaction scan."""
 
 import json
@@ -13,6 +22,7 @@ from customer360.evaluation.expectation_checks import result_failures, trait_fai
 MINIMUM_ENVIRONMENT_VALUE_LENGTH = 8
 
 
+# NOTE: Applied to EVERY query360 call, so INV-3/INV-5 are tested on all queries, not just one.
 def global_rule_failures(
     query_result: Query360Result, mode: QueryMode, executor_delta: int
 ) -> list[str]:
@@ -76,6 +86,8 @@ def count_failures(before: Mapping[str, int], after: Mapping[str, int]) -> list[
     ]
 
 
+# ISSUE: Which fields must match on a replay is hard-coded here, not read from the YAML. A variant
+#   that expects other fields would not be checked.
 def replay_failures(
     replay: Query360Result, original: Query360Result, executor_delta: int
 ) -> list[str]:
@@ -95,6 +107,8 @@ def replay_failures(
     return failures
 
 
+# NOTE: INV-7: scans the trace and results text for phone/email patterns and for any env value of
+#   8+ characters.
 def redaction_failures(
     scanned_texts: Mapping[str, str],
     spans: Sequence[Mapping[str, object]],

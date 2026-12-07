@@ -1,3 +1,10 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Reads env vars into Settings: PII_HASH_KEY, LLM_API_KEY, model per purpose; collects every
+#   *_API_KEY/*_SECRET/*_TOKEN value so redaction can mask secrets.
+# ======================================================================
+
 """Environment settings: the model per purpose, the PII key and the secret values to redact."""
 
 from collections.abc import Mapping
@@ -44,6 +51,8 @@ def find_secret_values(environment: Mapping[str, str]) -> tuple[str, ...]:
     return tuple(sorted(value for value in values if len(value) >= MINIMUM_SECRET_LENGTH))
 
 
+# ISSUE: IMPROVE_STAGES_DISABLED is not checked here. If .env lacks it, improve() runs all stages
+#   and nothing fails. IMPROVE: require it (or set it in code) at start-up.
 def load_settings(environment: Mapping[str, str]) -> Result[Settings, MissingSettings]:
     required_names = (
         LLM_API_KEY_NAME,

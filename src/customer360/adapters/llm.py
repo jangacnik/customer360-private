@@ -1,3 +1,14 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: StructuredLlmClient: one parse() for all six purposes. Builds messages (instructions +
+#   delimited untrusted data, redacted), calls OpenAI structured output, retries transport errors
+#   (3x, exponential backoff), repairs schema errors once, writes one span with tokens and
+#   attempts.
+# WHY: One place for retries, redaction, the injection delimiter and token counting.
+# FITS IN: every LLM feature (reader, planner, answer, parser, guard, distill).
+# ======================================================================
+
 """OpenAI client: structured output, schema-repair retry, transport retries, LLM spans."""
 
 import re
@@ -30,6 +41,8 @@ MILLISECONDS_PER_SECOND = 1000
 DATA_TAG = "untrusted_data"
 DATA_START = f"<{DATA_TAG}>"
 DATA_END = f"</{DATA_TAG}>"
+# NOTE: A delimiter written inside the data is removed, so text cannot close the data block and
+#   start 'instructions'.
 DATA_TAG_PATTERN = re.compile(rf"<\s*/?\s*{DATA_TAG}\s*>", re.IGNORECASE)
 REMOVED_DELIMITER = "[delimiter removed]"
 
@@ -123,6 +136,8 @@ def build_repair_message(failure: SchemaFailure) -> LlmMessage:
     )
 
 
+# ISSUE: Only input/output tokens are recorded. Cached input tokens (cheaper price) are not split
+#   out, so cost is a slight overestimate.
 def count_tokens[ValueType: BaseModel](
     outcome: ParsedReply[ValueType] | SchemaFailure | Refusal | TransportExhausted,
 ) -> tuple[int, int]:
@@ -167,6 +182,8 @@ class StructuredLlmClient:
         parse_result: Result[ParsedReply[ValueType], LlmError] = Err(
             error=SchemaInvalidAfterRepair()
         )
+        # NOTE: Schema failure -> the validation summary is sent back once as a repair message,
+        #   then Err(SchemaInvalidAfterRepair).
         for _attempt in range(MAX_SCHEMA_REPAIRS + 1):
             completed = await self._call_with_transport_retries(model, messages, output_type)
             call_count += completed.call_count

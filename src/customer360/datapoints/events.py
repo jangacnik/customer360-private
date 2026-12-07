@@ -1,3 +1,11 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Append-only event nodes (RefundEvent, SubscriptionStatusEvent).
+# WHY: Brief 6.2: a state change is a new event node + edge; current state is computed at read
+#   time.
+# ======================================================================
+
 """LifecycleEvent DataPoints for state changes: RefundEvent, SubscriptionStatusEvent."""
 
 # Field(default_factory=list) has no element type for pyright.

@@ -1,3 +1,13 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: EvaluationRun: reset store and trace -> for each step move the stepped clock, ingest
+#   events, record session turns, run distill (step 3) and queries -> invariants INV-1..INV-7 ->
+#   INV-7 redaction scan -> results.json with tokens and cost -> pass/fail.
+# WHY: Brief 'acceptance' section: one command proves everything live.
+# FITS IN: called from eval_runner.py.
+# ======================================================================
+
 """Run steps 1 to 9 of the brief (section 8) and check the expected results (section 9).
 
 This is an entry point. It reads the data pack and expected_results.yaml. The service never does.
@@ -39,6 +49,9 @@ LAST_STEP = 9
 LLM_SPAN_KINDS = ("llm_parse", "llm_answer", "guard_model")
 PRICE_INPUT_NAME = "PRICE_INPUT_USD_PER_MILLION"
 PRICE_OUTPUT_NAME = "PRICE_OUTPUT_USD_PER_MILLION"
+# ISSUE: Silent default prices ($1 in / $4 out per million tokens). gpt-6-luna costs $0.10 / $0.50,
+#   so the reported cost is ~10x too high unless PRICE_*_USD_PER_MILLION is set. IMPROVE: no
+#   default, require the env vars or a price table per model.
 DEFAULT_PRICE_INPUT = 1.0
 DEFAULT_PRICE_OUTPUT = 4.0
 TOKENS_PER_MILLION = 1_000_000
@@ -138,6 +151,8 @@ class EvaluationRun:
                     failures.append(f"{session_id}: {type(outcome.error).__name__}")
         return failures
 
+    # ISSUE: An Err is recorded only by its class name (e.g. 'error TransportExhausted'). Debugging
+    #   needs the trace.
     async def _query(self, call: Raw, expect: Raw, check_id: str) -> Query360Result | None:
         mode = QueryMode(str(call["mode"]))
         ledger_before = self._executor.ledger_size
@@ -207,6 +222,8 @@ class EvaluationRun:
                         distill_failures(distill_result, cast("Raw", check["expect"])),
                     )
 
+    # NOTE: The YAML shape (scan / action / calls / replay_of) picks what to run, not the invariant
+    #   ID, so a variant YAML with renumbered IDs still works.
     async def _run_invariant(self, invariant: Raw) -> None:
         """The shape of an invariant in the YAML says what to do, not its ID."""
         invariant_id = str(invariant["id"])
@@ -261,6 +278,8 @@ class EvaluationRun:
             case _:
                 self._record(check_id, ["the replay did not return a result"])
 
+    # ISSUE: Cost covers only our LLM spans. Cognee's internal LLM calls and embedding calls are
+    #   not counted ('not reported').
     def _usage(self, spans: Sequence[Mapping[str, object]]) -> dict[str, object]:
         llm_spans = [span for span in spans if span["name"] in LLM_SPAN_KINDS]
         attributes = [cast("Mapping[str, int | str]", span["attributes"]) for span in llm_spans]

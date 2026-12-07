@@ -1,3 +1,14 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Redactor: phone/email/secret -> [KIND:<12 letters>] keyed HMAC tokens (per customer), and a
+#   last-pass mask to plain [KIND] for writers.
+# WHY: CLAUDE.md privacy rules. Canonicalize first (E.164, lowercase email) so every format of one
+#   value gives one token. Letters a-p, so a token never contains digits that could look like a
+#   phone.
+# FITS IN: record parsing, session turns, LLM prompts, trace sink, results.
+# ======================================================================
+
 """Redact phone numbers, emails and secrets into keyed HMAC tokens."""
 
 import hashlib
@@ -16,6 +27,8 @@ HEX_TO_TOKEN_LETTERS = str.maketrans("0123456789abcdef", "abcdefghijklmnop")
 PHONE_SEPARATOR = r"[-.\s\u2010-\u2015\u2212]"
 PHONE_DIGIT_WITH_OPTIONAL_GAP = rf"\)?{PHONE_SEPARATOR}{{0,3}}\(?[0-9]"
 NATIONAL_DIGIT_COUNT = "9,10"
+# NOTE: Japanese numbers only (+81 or leading 0, 9-10 national digits).
+# ISSUE: Foreign phone formats are not caught. Fine for this dataset (JP retailer), a known limit.
 PHONE_PATTERN = re.compile(
     rf"(?<![0-9+])(?:\+?81|\(?0)(?:{PHONE_DIGIT_WITH_OPTIONAL_GAP}){{{NATIONAL_DIGIT_COUNT}}}(?![0-9])"
 )
@@ -78,6 +91,8 @@ class Redactor:
         canonical_email = canonicalize_email(unicodedata.normalize("NFKC", email))
         return self._make_token(PiiKind.EMAIL, customer_id, canonical_email)
 
+    # NOTE: Defence in depth: even if earlier redaction missed something, the trace and results
+    #   writers mask it.
     def mask_for_writer(self, text: str) -> str:
         """Last pass before a trace or result line: raw PII left over becomes [KIND]."""
         return self._replace_pii_and_secrets(

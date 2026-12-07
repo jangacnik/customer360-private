@@ -1,3 +1,13 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: GuardPipeline: run all rules -> write deterministic span -> if nothing blocks, ask the
+#   guard model -> per-action result -> request verdict = most severe -> rationale.
+# WHY: Brief 6.5: deterministic first, model only when needed; guard model errors give
+#   NEEDS_HUMAN_APPROVAL, never ALLOW.
+# FITS IN: guards/action_flow.py.
+# ======================================================================
+
 """Guard pipeline: every action runs through all rules, then the guard model (brief 6.5).
 
 No rule stops the others. The guard model runs only when no rule blocks, and it can only escalate.
@@ -55,6 +65,8 @@ NO_ESCALATION = ModelEscalation(
 )
 
 
+# NOTE: Injection -> BLOCK_POLICY with PROMPT_INJECTION_SUSPECTED; uncovered risk ->
+#   NEEDS_HUMAN_APPROVAL; otherwise ALLOW (which cannot lower a rule verdict).
 def escalation_from_assessment(assessment: GuardAssessment) -> ModelEscalation:
     tokens_used = assessment.tokens_used
     if assessment.injection_suspected:
@@ -132,6 +144,7 @@ class GuardPipeline:
         session_turns: Sequence[SessionTurn],
         trace_id: TraceId,
     ) -> GuardReport:
+        # NOTE: No action parsed -> NEEDS_HUMAN_APPROVAL, never ALLOW of nothing.
         if not actions:
             return GuardReport(
                 guard=build_guard_result(
@@ -145,6 +158,8 @@ class GuardPipeline:
         has_rule_block = any(finding.violations for finding in findings)
         self._write_deterministic_span(trace_id, customer_id, findings)
         escalation = NO_ESCALATION
+        # NOTE: Saves an LLM call when a rule already blocks. Consequence: guard_model_used is null
+        #   for Q7/Q9, as expected_results wants.
         if not has_rule_block:
             escalation = await self._ask_guard_model(
                 customer_id, question, actions, session_turns, trace_id
@@ -179,6 +194,7 @@ class GuardPipeline:
         match outcome:
             case Ok(value=assessment):
                 return escalation_from_assessment(assessment)
+            # NOTE: Guard model error -> NEEDS_HUMAN_APPROVAL (fail closed).
             case Err():
                 return ModelEscalation(
                     extra_violations=(),
@@ -189,6 +205,8 @@ class GuardPipeline:
             case _:
                 assert_never(outcome)
 
+    # ISSUE: This span has no llm_calls attribute, so a trace reader must infer 'zero LLM calls'
+    #   from the span kind.
     def _write_deterministic_span(
         self, trace_id: TraceId, customer_id: str, findings: Sequence[RuleFindings]
     ) -> None:

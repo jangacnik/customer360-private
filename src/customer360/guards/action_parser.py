@@ -1,3 +1,12 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: The action parser LLM call: request text (+ live chat turns) -> slots per action (type,
+#   sku, lens type, profile/order ID if written, product words).
+# WHY: The LLM only reads what is asked. Code resolves the real IDs and the idempotency key.
+# FITS IN: guards/action_flow.py, first step of EXECUTE_ACTION. 7 calls per run.
+# ======================================================================
+
 """Action parser LLM: it splits a request into slots. It never decides an ID (plan D-13)."""
 
 import json
@@ -13,6 +22,7 @@ from customer360.domain.session import SessionTurn
 from customer360.domain.span import TraceId
 from customer360.domain.vocabulary import LlmPurpose
 
+# NOTE: The chat is used only to fill a gap, e.g. which frame 'this order' is about (Q10).
 PARSER_INSTRUCTIONS = (
     "Read the request of a staff member. Write one action for each thing that the request asks "
     "to do. The action types are CREATE_FRAME_ORDER and DISPATCH_WARRANTY_REPLACEMENT. "
@@ -40,6 +50,8 @@ def render_request_data(request_text: str, session_turns: Sequence[SessionTurn])
     return "\n".join(lines)
 
 
+# NOTE: Anti-hallucination: an ID the LLM returns is kept only if it is literally written in the
+#   request text. An invented ID becomes None and code picks it.
 def keep_id_named_in_request(identifier: str | None, request_text: str) -> str | None:
     if identifier is None:
         return None

@@ -1,3 +1,13 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: In-memory ledger: idempotency_key -> execution_id. A known key returns replayed=true and
+#   does not grow the ledger.
+# WHY: Brief 5.3 mock executor; the eval measures executor_delta from ledger_size.
+# ISSUE: Ledger is in memory: lost on restart, so idempotency only holds within one process. Fine
+#   for a mock; a real one needs a durable store with a unique key.
+# ======================================================================
+
 """Mock executor. A ledger holds each executed action once, by idempotency key (brief 5.3)."""
 
 from collections.abc import Sequence

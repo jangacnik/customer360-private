@@ -1,3 +1,13 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Turns parser slots into ActionRequests with real business IDs and the brief 5.3 idempotency
+#   key.
+# WHY: 'The LLM reads, code decides': profile and target order come from the customer's own graph.
+#   A foreign ID that the request writes is kept, so the rules can block it (RESOURCE_NOT_FOUND).
+# FITS IN: guards/action_flow.py between parser and guard pipeline.
+# ======================================================================
+
 """Resolve the slots of the parser into ActionRequest items with business IDs (DESIGN 3).
 
 The parser reads the request. Code decides the profile and the order. If the request writes an ID
@@ -46,6 +56,8 @@ def issue_time_of(profile: NodeView) -> float:
     return issued_at.timestamp() if issued_at is not None else 0.0
 
 
+# NOTE: Order of choice: profile ID named in the request, else the ORIGINAL profile if asked (Q7 ->
+#   RX-2024-01, which the rules then block), else the newest ACTIVE verified profile.
 def choose_profile(
     snapshot: CustomerSnapshot, traits: Sequence[TraitRecord], slots: ActionSlots
 ) -> str | None:
@@ -70,6 +82,8 @@ def choose_profile(
     return max(usable, key=issue_time_of).business_id if usable else None
 
 
+# NOTE: Named order ID, else the order whose description best matches the product words (same
+#   scorer as traversal).
 def choose_target_order(snapshot: CustomerSnapshot, slots: ActionSlots) -> str | None:
     if slots.target_order_id is not None:
         return slots.target_order_id
@@ -79,9 +93,14 @@ def choose_target_order(snapshot: CustomerSnapshot, slots: ActionSlots) -> str |
         product_words=slots.product_words,
     )
     anchors = find_named_anchors(snapshot, QueryIntent.ORDER_LIFECYCLE, plan)
+    # ISSUE: On a tie of product-word scores it takes the first by sorted ID instead of returning
+    #   MissingSlot. Entity resolution refuses ties; this does not. IMPROVE: treat a tie as
+    #   MissingSlot -> NEEDS_HUMAN_APPROVAL.
     return anchors[0] if anchors else None
 
 
+# NOTE: SKU from the live session only if exactly one frame is shown; otherwise the slot is
+#   missing.
 def find_session_sku(session_turns: Sequence[SessionTurn]) -> str | None:
     """The frame of the live session, when the session shows exactly one."""
     skus = {entry.sku for turn in session_turns for entry in turn.catalog_records}
@@ -126,6 +145,7 @@ def resolve_action(
     )
     return Ok(
         value=ActionRequest(
+            # NOTE: action_id derives from the key, so a replay gets the same action_id (INV-6).
             action_id=f"ACT-{idempotency_key[:ACTION_ID_LENGTH]}",
             action_type=slots.action_type,
             customer_id=customer_id,

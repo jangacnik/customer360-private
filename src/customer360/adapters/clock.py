@@ -1,3 +1,11 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Clock protocol with FixedClock and SteppedClock.
+# WHY: CLAUDE.md: src/ never reads the wall clock. The eval moves the clock to each step's time
+#   from expected_results, so warranty and recorded_at are deterministic.
+# ======================================================================
+
 """Injected clock. The only source of "now" in the service."""
 
 from datetime import datetime

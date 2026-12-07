@@ -1,3 +1,11 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: The exact idempotency key formula of brief 5.3.
+# WHY: Same customer + action + target + params + session -> same key -> the executor replays
+#   instead of executing twice (INV-6).
+# ======================================================================
+
 """Idempotency key: the exact formula of brief 5.3."""
 
 import hashlib
@@ -9,6 +17,8 @@ from customer360.domain.vocabulary import ActionType
 IDEMPOTENCY_KEY_LENGTH = 32
 
 
+# NOTE: Sorted keys, compact separators, UTF-8; None -> "" (the brief does not define null, so this
+#   is our documented choice).
 def canonical_json(params: ActionParams) -> str:
     params_without_nulls = {
         name: "" if value is None else value

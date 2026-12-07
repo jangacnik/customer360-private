@@ -1,3 +1,11 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: decide_and_execute_actions: parse -> resolve -> guard -> execute only on ALLOW -> executor
+#   span.
+# FITS IN: called by retrieval/query_service.py in EXECUTE_ACTION mode only.
+# ======================================================================
+
 """EXECUTE_ACTION flow: parse, resolve, guard, then execute only when all actions are allowed.
 
 Execution is atomic (brief 6.5): the executor sees the actions only for an ALLOW verdict.
@@ -93,6 +101,8 @@ class ActionFlow:
             customer_id, question, actions, snapshot, traits, session_turns, trace_id
         )
         executed = ()
+        # NOTE: The ONLY place that executes. Brief 6.5 atomicity: all actions run or none (the
+        #   request verdict is the worst action verdict).
         if report.guard.verdict == Verdict.ALLOW and actions:
             executed = self._executor.execute(actions)
             self._write_executor_span(trace_id, customer_id, executed)

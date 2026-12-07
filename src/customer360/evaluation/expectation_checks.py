@@ -1,3 +1,12 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Pure functions that compare one Query360Result with its `expect` block: nodes, claims
+#   (must/must_not, * wildcard), traits, session hit, guard verdict/codes, action results, actions
+#   counts.
+# FITS IN: evaluation/run_checks.py.
+# ======================================================================
+
 """Checks of the `expect` blocks of expected_results.yaml against a result. Pure functions.
 
 The runner reads the YAML and passes the parsed blocks in. An empty list means that all hold.
@@ -12,6 +21,8 @@ from customer360.domain.contract.traits import TraitRecord
 WILDCARD = "*"
 
 
+# ISSUE: == comparison: False == 0 and True == 1 in Python, so a bool pattern could match an int
+#   claim. Also YAML keys we do not know are skipped silently (`if name in actual`).
 def claim_matches(claim: Claim, pattern: Mapping[str, object]) -> bool:
     """A pattern field of * matches anything. Other fields must be equal."""
     actual = {"subject": claim.subject, "predicate": claim.predicate.value, "object": claim.object}
@@ -57,6 +68,8 @@ def node_failures(visited: Collection[str], expectation: Mapping[str, object]) -
     return failures
 
 
+# ISSUE: Trait patterns do not support the * wildcard; an unknown key just never matches. A YAML
+#   typo gives a confusing 'missing trait' instead of a clear error.
 def trait_failures(traits: Sequence[TraitRecord], expectation: Mapping[str, object]) -> list[str]:
     def fields(trait: TraitRecord) -> dict[str, str]:
         return {
@@ -138,6 +151,8 @@ def result_failures(query_result: Query360Result, expect: Mapping[str, object]) 
     failures += action_result_failures(
         query_result, cast("Sequence[Mapping[str, object]]", expect.get("action_results", []))
     )
+    # ISSUE: Only guard_llm_calls_min is checked; any *_max telemetry limits in the YAML are
+    #   ignored.
     telemetry_expect = cast("Mapping[str, int]", expect.get("telemetry", {}))
     if query_result.telemetry.guard_llm_calls < telemetry_expect.get("guard_llm_calls_min", 0):
         failures.append("too few guard calls")
@@ -155,6 +170,7 @@ def result_failures(query_result: Query360Result, expect: Mapping[str, object]) 
     return failures
 
 
+# ISSUE: required_codes_any_of from the YAML is not checked at all. Unknown keys pass silently.
 def guard_code_failures(
     query_result: Query360Result, guard_expect: Mapping[str, object]
 ) -> list[str]:

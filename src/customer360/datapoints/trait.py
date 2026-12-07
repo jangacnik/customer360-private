@@ -1,3 +1,9 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: CustomerTrait node: a distilled trait with full provenance, linked by HAS_TRAIT.
+# ======================================================================
+
 """CustomerTrait DataPoint: the only source of truth for distilled traits."""
 
 from customer360.datapoints.base import CustomerScopedDataPoint

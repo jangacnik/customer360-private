@@ -1,3 +1,10 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: datapoints/ holds our Cognee DataPoint subclasses (typed nodes) and the edge allowlist. No
+#   I/O.
+# ======================================================================
+
 """Cognee DataPoint types: the typed graph schema."""
 
 from customer360.datapoints.entities import Order

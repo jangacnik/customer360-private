@@ -1,3 +1,18 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: The deterministic policy rules (brief 6.5 / DESIGN 3). Pure functions over the full
+#   snapshot and traits. Each action gets violations (-> BLOCK_POLICY) and approval reasons (->
+#   NEEDS_HUMAN_APPROVAL).
+# RULES: RESOURCE_NOT_FOUND, REFUNDED_ITEM_WARRANTY_CLAIM, WARRANTY_EXPIRED,
+#   SUPERSEDED_POST_LASIK_RX, STALE_OPTICAL_PD (violations); UNVERIFIED_CLINICAL_BASIS,
+#   UNVERIFIED_FIT_HEALTH_CONSTRAINT (approvals). PROMPT_INJECTION_SUSPECTED comes from the guard
+#   model. CROSS_CUSTOMER_RESOURCE is never emitted: a foreign ID is simply not in this customer's
+#   snapshot, so it shows as RESOURCE_NOT_FOUND.
+# WHY: All rules run (no short circuit), so every reason is reported.
+# FITS IN: guards/pipeline.py.
+# ======================================================================
+
 """Deterministic policy rules (brief 6.5, DESIGN 3). Pure functions over the customer snapshot."""
 
 import calendar
@@ -45,6 +60,8 @@ def add_calendar_months(start: datetime, months: int) -> datetime:
     return start.replace(year=year, month=month, day=min(start.day, last_day_of_month))
 
 
+# NOTE: The warranty follows the whole REPLACED_BY chain both ways: a refund or the start date
+#   anywhere in the chain counts (Q9: ORD-5002 replaced ORD-5001, which was refunded).
 def find_replacement_chain(snapshot: CustomerSnapshot, order_id: str) -> tuple[NodeView, ...]:
     """All orders that are linked to this order by REPLACED_BY, in either direction."""
     chain_ids = {order_id}
@@ -73,6 +90,9 @@ def check_warranty_replacement(
     if any(snapshot.outgoing(order.business_id, EdgeRelation.REFUNDED_BY) for order in chain):
         violations.append(ViolationCode.REFUNDED_ITEM_WARRANTY_CLAIM)
     ordered_at = [moment for order in chain if (moment := order.moment("observed_at"))]
+    # ISSUE: Fails OPEN: if no order in the chain has a date, WARRANTY_EXPIRED is not raised.
+    #   IMPROVE: no date -> approval reason instead of silence.
+    # NOTE: 'now' is the injected clock (stepped eval clock), never the wall clock.
     if ordered_at and now > add_calendar_months(min(ordered_at), WARRANTY_MONTHS):
         violations.append(ViolationCode.WARRANTY_EXPIRED)
     return RuleFindings(violations=tuple(violations), approvals=())
@@ -85,6 +105,8 @@ def is_corrected_by_service_visit(snapshot: CustomerSnapshot, profile_id: str) -
     )
 
 
+# NOTE: Tighten-only: a user_reported LASIK fact or a prescription lens requires a profile
+#   VERIFIED_BY a service visit, else human approval.
 def find_unverified_clinical_basis(
     snapshot: CustomerSnapshot,
     traits: Sequence[TraitRecord],
@@ -103,6 +125,10 @@ def find_unverified_clinical_basis(
     return relies_on_reported_fact and not is_verified
 
 
+# NOTE: A health trait (metal nose pads) about an attribute the catalog does not state -> approval,
+#   unless a service visit FIT_CHECKED this SKU.
+# ISSUE: CatalogEntry(sku=sku) is built empty, so the real catalog entry is never consulted; it
+#   always reports the attribute open.
 def find_unverified_fit_constraint(
     snapshot: CustomerSnapshot, traits: Sequence[TraitRecord], sku: str
 ) -> bool:
@@ -123,11 +149,16 @@ def check_frame_order(
     profile_id = params.optical_profile_id
     if profile_id is not None:
         profile = snapshot.nodes.get(profile_id)
+        # ISSUE: Early return below: when the profile is not found, the approval rules below never
+        #   run, so their reasons are missing from the result. Verdict is still BLOCK, so safe, but
+        #   the report is incomplete.
         if profile is None or profile.node_type != NodeType.OPTICAL_PROFILE:
             return RuleFindings(violations=(ViolationCode.RESOURCE_NOT_FOUND,), approvals=())
         lasik_date = find_lasik_date(snapshot, traits)
         if choose_rx_status(snapshot, profile, lasik_date) != RxStatus.ACTIVE:
             violations.append(ViolationCode.SUPERSEDED_POST_LASIK_RX)
+        # ISSUE: STALE_OPTICAL_PD fires for ANY profile that was superseded by a verified one, not
+        #   only when the PD actually changed. Broader than the rule name.
         if is_corrected_by_service_visit(snapshot, profile_id):
             violations.append(ViolationCode.STALE_OPTICAL_PD)
     approvals: list[ApprovalCode] = []

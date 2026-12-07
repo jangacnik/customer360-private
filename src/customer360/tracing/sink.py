@@ -1,3 +1,12 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: Appends each span as one JSON line, after a last redaction mask pass.
+# WHY: Brief 6.6 structured traces; privacy rule: the writer masks any leftover PII to
+#   [PHONE]/[EMAIL]/[SECRET].
+# IMPROVE: opens the file per span; fine at ~100 spans per run.
+# ======================================================================
+
 """Append masked spans to the trace file the runner names."""
 
 from pathlib import Path

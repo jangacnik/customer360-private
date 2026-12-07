@@ -1,3 +1,11 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: EDGE_SPECS: the allowlist of (source type, relation, target type). DESIGN.md section 2.
+# FITS IN: ingestion/event_mapping.attach_links asserts every edge against it;
+#   retrieval/snapshot.py ignores relations outside EdgeRelation.
+# ======================================================================
+
 """The edge table of DESIGN.md section 2: relation, source type, target type."""
 
 from customer360.datapoints.base import CustomerScopedDataPoint

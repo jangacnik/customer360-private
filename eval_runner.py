@@ -1,3 +1,12 @@
+# ======================================================================
+# STUDY NOTES (local study branch only, not for main)
+# ======================================================================
+# WHAT: CLI entry: parse --data/--expected/--out/--trace, run the evaluation, exit 0 on pass and 1
+#   on any failed check.
+# WHY: load_dotenv must run before Cognee is imported, because Cognee reads its env at import time.
+# ISSUE: Running it from another directory misses .env (relative path).
+# ======================================================================
+
 """Run Steps 1-9 of the brief and assert expected_results.yaml. Exit 1 on a failed check."""
 
 import argparse
